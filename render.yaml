@@ -1,0 +1,11 @@
+services:
+  - type: worker
+    name: multi-sport-predictor-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    envVars:
+      - key: TELEGRAM_TOKEN
+        sync: false
+      - key: API_SPORTS_KEY
+        sync: false
