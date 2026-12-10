@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import math
 import os
@@ -944,6 +945,9 @@ async def post_init(application: Application):
 
 
 if __name__ == "__main__":
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+
     app = Application.builder().token(TELEGRAM_TOKEN).post_init(post_init).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("about", about_command))
