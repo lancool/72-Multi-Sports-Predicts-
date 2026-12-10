@@ -25,6 +25,7 @@ API_KEY = (
     or "6f2cfb063d3e789460696121dfd1ca17"
 ).strip()
 HEADERS = {"x-apisports-key": API_KEY}
+MARKET_HEADERS = {"User-Agent": "Mozilla/5.0"}
 
 URLS = {
     "football": "https://v3.football.api-sports.io",
@@ -44,33 +45,67 @@ SPORTS_META = {
     "hockey": ("Hockey", "Maple Leafs vs Bruins"),
 }
 
+MARKET_ALIASES = {
+    "GOLD": ("GC=F", "Gold (XAU/USD)", "Commodity"),
+    "XAU/USD": ("GC=F", "Gold (XAU/USD)", "Commodity"),
+    "XAUUSD": ("GC=F", "Gold (XAU/USD)", "Commodity"),
+    "SILVER": ("SI=F", "Silver (XAG/USD)", "Commodity"),
+    "XAG/USD": ("SI=F", "Silver (XAG/USD)", "Commodity"),
+    "XAGUSD": ("SI=F", "Silver (XAG/USD)", "Commodity"),
+    "OIL": ("CL=F", "WTI Crude Oil", "Commodity"),
+    "WTI": ("CL=F", "WTI Crude Oil", "Commodity"),
+    "BRENT": ("BZ=F", "Brent Crude Oil", "Commodity"),
+    "COPPER": ("HG=F", "Copper", "Commodity"),
+    "NATGAS": ("NG=F", "Natural Gas", "Commodity"),
+    "BTC": ("BTC-USD", "Bitcoin (BTC/USD)", "Crypto"),
+    "BTC/USD": ("BTC-USD", "Bitcoin (BTC/USD)", "Crypto"),
+    "BTCUSD": ("BTC-USD", "Bitcoin (BTC/USD)", "Crypto"),
+    "ETH": ("ETH-USD", "Ethereum (ETH/USD)", "Crypto"),
+    "ETH/USD": ("ETH-USD", "Ethereum (ETH/USD)", "Crypto"),
+    "ETHUSD": ("ETH-USD", "Ethereum (ETH/USD)", "Crypto"),
+    "SOL": ("SOL-USD", "Solana (SOL/USD)", "Crypto"),
+    "SOL/USD": ("SOL-USD", "Solana (SOL/USD)", "Crypto"),
+    "XRP": ("XRP-USD", "Ripple (XRP/USD)", "Crypto"),
+    "XRP/USD": ("XRP-USD", "Ripple (XRP/USD)", "Crypto"),
+    "EUR/USD": ("EURUSD=X", "EUR/USD", "Currency"),
+    "EURUSD": ("EURUSD=X", "EUR/USD", "Currency"),
+    "GBP/USD": ("GBPUSD=X", "GBP/USD", "Currency"),
+    "GBPUSD": ("GBPUSD=X", "GBP/USD", "Currency"),
+    "USD/JPY": ("USDJPY=X", "USD/JPY", "Currency"),
+    "USDJPY": ("USDJPY=X", "USD/JPY", "Currency"),
+    "USD/ZAR": ("USDZAR=X", "USD/ZAR", "Currency"),
+    "USDZAR": ("USDZAR=X", "USD/ZAR", "Currency"),
+    "AUD/USD": ("AUDUSD=X", "AUD/USD", "Currency"),
+    "USD/CAD": ("USDCAD=X", "USD/CAD", "Currency"),
+    "USD/CHF": ("USDCHF=X", "USD/CHF", "Currency"),
+}
+
+CRYPTO_BASES = {
+    "BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "AVAX", "DOT", "LINK", "LTC"
+}
+
 FOOTBALL_FEATURED = {39, 140, 135, 78, 61, 2, 3, 45, 48, 137, 81, 143}
 BASKETBALL_FEATURED = {12, 120, 117, 104, 194, 202}
 FIXTURES_PER_PAGE = 10
+UPCOMING_DAYS_AHEAD = 3
 
 WELCOME_TEXT = (
-    "Welcome to Multi-Sport Match Predictor\n"
+    "Welcome to Multi-Sport & Market Predictor\n"
     "--------------------\n"
     "Default Sport: Football\n\n"
     "What to do:\n"
     "1. Pick a sport below (Football, Basketball, Volleyball, Rugby, or Hockey).\n"
-    "2. Tap Today's Fixtures to browse matches (with Prev/More pages), or use /predict Team A vs Team B.\n\n"
-    "What to expect:\n"
-    "- Football: Win/Draw probabilities, best Double Chance (1X or X2), Suggested Picks, "
-    "xG & goal range, exact goals, 1UP/2UP leans, best half lean, and estimated yellow cards.\n"
-    "- Basketball & Hockey: Win probabilities, suggested pick, projected score, total range, and spread/margin lean.\n"
-    "- Volleyball & Rugby: Match win probabilities, suggested pick, and projected score/points outlook.\n\n"
-    "Select a sport below to get started:"
+    "2. Tap Today's Fixtures, Upcoming Matches (after today), or use /predict Team A vs Team B.\n"
+    "3. Use /addpair to save & analyze sports matchups, stocks, crypto, commodities, or forex pairs.\n\n"
+    "Select an option below to get started:"
 )
 
 ABOUT_TEXT = (
-    "About Multi-Sport Match Predictor\n"
+    "About Multi-Sport & Market Predictor\n"
     "--------------------\n"
     "Description:\n"
-    "A match analysis bot covering Football (default), Basketball, Volleyball, Rugby, and Hockey "
-    "using API-Sports feeds paired with Poisson and Normal probability models.\n\n"
-    "How to use it:\n"
-    "Start with /start to switch sports, browse today's slate, or run /predict for a specific matchup.\n\n"
+    "Covers Football, Basketball, Volleyball, Rugby, and Hockey (API-Sports + Poisson/Normal models) "
+    "plus Commodities, Stocks, Crypto, and Forex Pairs (live price, RSI & moving-average trend models).\n\n"
     "Note:\n"
     "All probabilities, ranges, and suggested picks are statistical estimates for informational use only."
 )
@@ -78,14 +113,18 @@ ABOUT_TEXT = (
 COMMANDS_TEXT = (
     "Available Commands\n"
     "--------------------\n"
-    "/start - Open the welcome screen and sport menu (defaults to Football)\n"
-    "/predict Team A vs Team B - Analyze a specific matchup in your selected sport\n"
+    "/start - Open the welcome screen and sport menu\n"
+    "/predict Team A vs Team B - Analyze a sports matchup\n"
+    "/addpair <pair> - Save & analyze a sports matchup, commodity, stock, crypto, or currency pair\n"
+    "/pairs - View, analyze, or clear your saved pairs\n"
     "/about - View bot description and how predictions work\n"
     "/commands - Show this command list\n\n"
     "Examples:\n"
-    "- /predict Arsenal vs Chelsea\n"
-    "- /predict Lakers vs Celtics\n"
-    "- /predict Leinster vs Toulouse"
+    "- /addpair Arsenal vs Chelsea\n"
+    "- /addpair Gold\n"
+    "- /addpair EUR/USD\n"
+    "- /addpair BTC/USD\n"
+    "- /addpair AAPL"
 )
 
 logging.basicConfig(
@@ -139,6 +178,10 @@ def main_sport_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton("Hockey", callback_data="sport:hockey"),
         ],
         [
+            InlineKeyboardButton("Add Pair (Sports/Markets)", callback_data="pairs:ask"),
+            InlineKeyboardButton("My Pairs", callback_data="pairs:list"),
+        ],
+        [
             InlineKeyboardButton("About", callback_data="info:about"),
             InlineKeyboardButton("Commands", callback_data="info:commands"),
         ],
@@ -147,9 +190,18 @@ def main_sport_keyboard() -> InlineKeyboardMarkup:
 
 def sport_action_keyboard(sport: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Today's Fixtures", callback_data=f"today:{sport}:0")],
-        [InlineKeyboardButton("/predict Matchup", callback_data=f"askpred:{sport}")],
-        [InlineKeyboardButton("Change Sport", callback_data="menu:main")],
+        [
+            InlineKeyboardButton("Today's Fixtures", callback_data=f"today:{sport}:0"),
+            InlineKeyboardButton("Upcoming Matches", callback_data=f"upcoming:{sport}:0"),
+        ],
+        [
+            InlineKeyboardButton("/predict Matchup", callback_data=f"askpred:{sport}"),
+            InlineKeyboardButton("Add Pair", callback_data="pairs:ask"),
+        ],
+        [
+            InlineKeyboardButton("My Pairs", callback_data="pairs:list"),
+            InlineKeyboardButton("Change Sport", callback_data="menu:main"),
+        ],
     ])
 
 
@@ -157,6 +209,127 @@ def back_to_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("Back to Menu", callback_data="menu:main")],
     ])
+
+
+def resolve_market_symbol(raw_text: str) -> tuple[str, str, str]:
+    cleaned = raw_text.strip().upper()
+    if cleaned in MARKET_ALIASES:
+        return MARKET_ALIASES[cleaned]
+
+    if "/" in cleaned:
+        left, right = [p.strip() for p in cleaned.split("/", 1)]
+        if left in CRYPTO_BASES and right in ("USD", "USDT"):
+            return f"{left}-USD", f"{left}/USD", "Crypto"
+        if len(left) == 3 and len(right) == 3 and left.isalpha() and right.isalpha():
+            return f"{left}{right}=X", f"{left}/{right}", "Currency"
+
+    if cleaned.endswith("=F"):
+        return cleaned, cleaned, "Commodity"
+    if cleaned.endswith("=X"):
+        pair = cleaned[:-2]
+        label = f"{pair[:3]}/{pair[3:]}" if len(pair) == 6 else cleaned
+        return cleaned, label, "Currency"
+    if cleaned.endswith("-USD"):
+        return cleaned, cleaned.replace("-", "/"), "Crypto"
+
+    return cleaned, cleaned, "Stock / Market"
+
+
+def analyze_market_asset(raw_input: str) -> str:
+    symbol, display_name, category = resolve_market_symbol(raw_input)
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
+    try:
+        res = requests.get(
+            url,
+            headers=MARKET_HEADERS,
+            params={"range": "1mo", "interval": "1d"},
+            timeout=12,
+        )
+        res.raise_for_status()
+        payload = res.json()
+        result_list = payload.get("chart", {}).get("result") or []
+        if not result_list:
+            return (
+                f"Could not find market data for '{raw_input}'. "
+                "Try a ticker like AAPL, BTC/USD, EUR/USD, or Gold."
+            )
+
+        result = result_list[0]
+        meta = result.get("meta", {})
+        quote = result.get("indicators", {}).get("quote", [{}])[0]
+        closes = [float(c) for c in (quote.get("close") or []) if c is not None]
+        highs = [float(h) for h in (quote.get("high") or []) if h is not None]
+        lows = [float(l) for l in (quote.get("low") or []) if l is not None]
+
+        if len(closes) < 5:
+            return f"Not enough historical price data available for {display_name} ({symbol})."
+
+        price = float(meta.get("regularMarketPrice") or closes[-1])
+        prev_close = float(closes[-2]) if len(closes) >= 2 else price
+        chg_pct = ((price - prev_close) / prev_close * 100.0) if prev_close else 0.0
+
+        sma5 = float(np.mean(closes[-5:]))
+        sma20 = float(np.mean(closes[-20:])) if len(closes) >= 20 else float(np.mean(closes))
+
+        diffs = np.diff(closes[-15:])
+        gains = np.where(diffs > 0, diffs, 0.0)
+        losses = np.where(diffs < 0, -diffs, 0.0)
+        avg_gain = float(np.mean(gains)) if len(gains) else 0.0
+        avg_loss = float(np.mean(losses)) if len(losses) else 0.0
+        if avg_loss == 0:
+            rsi = 75.0 if avg_gain > 0 else 50.0
+        else:
+            rs = avg_gain / avg_loss
+            rsi = 100.0 - (100.0 / (1.0 + rs))
+
+        trend_score = 0.0
+        trend_score += 12.0 if price > sma5 else -12.0
+        trend_score += 14.0 if sma5 > sma20 else -14.0
+        trend_score += (rsi - 50.0) * 0.45
+
+        bull_prob = clamp_prob(50.0 + trend_score, 8.0, 92.0)
+        bear_prob = clamp_prob(100.0 - bull_prob, 8.0, 92.0)
+
+        if bull_prob >= 56.0:
+            bias = f"Bullish / Buy Lean ({bull_prob:.1f}%)"
+        elif bear_prob >= 56.0:
+            bias = f"Bearish / Sell Lean ({bear_prob:.1f}%)"
+        else:
+            bias = f"Neutral / Range-Bound ({max(bull_prob, bear_prob):.1f}%)"
+
+        n_range = min(len(highs), len(lows), 10)
+        avg_spread = (
+            float(np.mean([highs[-i] - lows[-i] for i in range(1, n_range + 1)]))
+            if n_range > 0
+            else price * 0.015
+        )
+        low_est = max(0.0, price - avg_spread * 0.6)
+        high_est = price + avg_spread * 0.6
+
+        dec = 4 if category == "Currency" and "JPY" not in display_name else 2
+        currency_code = meta.get("currency", "USD")
+        sign = "+" if chg_pct >= 0 else ""
+
+        return "\n".join([
+            f"{display_name} ({symbol})",
+            f"Asset Class: {category} | Currency: {currency_code}",
+            "--------------------",
+            "Directional Probabilities:",
+            f"- Bullish: {bull_prob:.1f}% | Bearish: {bear_prob:.1f}%",
+            f"- Suggested Bias: {bias}",
+            "",
+            "Price & Technicals:",
+            f"- Last Price: {price:.{dec}f} ({sign}{chg_pct:.2f}%)",
+            f"- Est. Daily Range: {low_est:.{dec}f} - {high_est:.{dec}f}",
+            f"- 5D / 20D Avg: {sma5:.{dec}f} / {sma20:.{dec}f}",
+            f"- 14D RSI: {rsi:.1f}",
+        ])
+    except Exception as exc:
+        logging.error("Market lookup error (%s): %s", symbol, exc)
+        return (
+            f"Could not fetch live market data for '{raw_input}'. "
+            "Check the ticker/pair symbol and try again."
+        )
 
 
 def estimate_xg_from_probs(p_home: float, p_away: float) -> tuple[float, float]:
@@ -449,7 +622,7 @@ def find_football_match(t1: str, t2: str):
     id1, id2 = r1[0]["team"]["id"], r2[0]["team"]["id"]
 
     now_utc = datetime.now(timezone.utc)
-    for offset in (0, 1):
+    for offset in range(0, 4):
         d_str = (now_utc + timedelta(days=offset)).strftime("%Y-%m-%d")
         for fix in api_get("football", "fixtures", {"date": d_str}):
             if {fix["teams"]["home"]["id"], fix["teams"]["away"]["id"]} == {id1, id2}:
@@ -471,13 +644,19 @@ def extract_odds_pair(sport: str, param_key: str, match_id) -> tuple[float | Non
         bets = odds_data[0]["bookmakers"][0]["bets"]
         for b in bets:
             if any(k in b.get("name", "") for k in ("Home/Away", "Moneyline", "Winner", "Match Winner")):
-                vals = {str(v.get("value", "")).strip(): float(v["odd"]) for v in b.get("values", []) if v.get("odd")}
+                vals = {
+                    str(v.get("value", "")).strip(): float(v["odd"])
+                    for v in b.get("values", [])
+                    if v.get("odd")
+                }
                 if "Home" in vals and "Away" in vals and vals["Home"] > 1 and vals["Away"] > 1:
                     inv_h, inv_a = 1.0 / vals["Home"], 1.0 / vals["Away"]
                     tot = inv_h + inv_a
                     ph = clamp_prob((inv_h / tot) * 100.0, 2.0, 96.0)
                     return ph, clamp_prob(100.0 - ph, 2.0, 96.0)
-                numeric_odds = [float(v["odd"]) for v in b.get("values", []) if float(v.get("odd", 0)) > 1.0]
+                numeric_odds = [
+                    float(v["odd"]) for v in b.get("values", []) if float(v.get("odd", 0)) > 1.0
+                ]
                 if len(numeric_odds) >= 2:
                     inv1, inv2 = 1.0 / numeric_odds[0], 1.0 / numeric_odds[1]
                     p1 = clamp_prob((inv1 / (inv1 + inv2)) * 100.0, 2.0, 96.0)
@@ -559,7 +738,7 @@ def find_basketball_match(t1: str, t2: str):
     id1, id2 = r1[0]["id"], r2[0]["id"]
 
     now_utc = datetime.now(timezone.utc)
-    for offset in (0, 1):
+    for offset in range(0, 4):
         d_str = (now_utc + timedelta(days=offset)).strftime("%Y-%m-%d")
         for g in api_get("basketball", "games", {"date": d_str}):
             if {g["teams"]["home"]["id"], g["teams"]["away"]["id"]} == {id1, id2}:
@@ -598,7 +777,7 @@ def analyze_volleyball_game(game: dict) -> str:
 
 def find_volleyball_match(t1: str, t2: str):
     now_utc = datetime.now(timezone.utc)
-    for offset in (0, 1):
+    for offset in range(0, 4):
         d_str = (now_utc + timedelta(days=offset)).strftime("%Y-%m-%d")
         for g in api_get("volleyball", "games", {"date": d_str}):
             h_name = g.get("teams", {}).get("home", {}).get("name", "").lower()
@@ -643,7 +822,7 @@ def analyze_rugby_game(game: dict) -> str:
 
 def find_rugby_match(t1: str, t2: str):
     now_utc = datetime.now(timezone.utc)
-    for offset in (0, 1):
+    for offset in range(0, 4):
         d_str = (now_utc + timedelta(days=offset)).strftime("%Y-%m-%d")
         for g in api_get("rugby", "games", {"date": d_str}):
             h_name = g.get("teams", {}).get("home", {}).get("name", "").lower()
@@ -688,7 +867,7 @@ def analyze_hockey_game(game: dict) -> str:
 
 def find_hockey_match(t1: str, t2: str):
     now_utc = datetime.now(timezone.utc)
-    for offset in (0, 1):
+    for offset in range(0, 4):
         d_str = (now_utc + timedelta(days=offset)).strftime("%Y-%m-%d")
         for g in api_get("hockey", "games", {"date": d_str}):
             h_name = g.get("teams", {}).get("home", {}).get("name", "").lower()
@@ -698,35 +877,112 @@ def find_hockey_match(t1: str, t2: str):
     return None
 
 
-def get_ordered_items(sport: str, date_str: str) -> list[tuple[str, int]]:
+def get_items_for_date(sport: str, date_str: str, include_day_tag: bool = False) -> list[tuple[str, int]]:
     items: list[tuple[str, int]] = []
+    prefix = f"[{date_str[5:]}] " if include_day_tag else ""
     if sport == "football":
         fixtures = api_get("football", "fixtures", {"date": date_str})
         featured = [f for f in fixtures if f.get("league", {}).get("id") in FOOTBALL_FEATURED]
         others = [f for f in fixtures if f.get("league", {}).get("id") not in FOOTBALL_FEATURED]
         for fix in featured + others:
-            label = f"{fix['teams']['home']['name']} vs {fix['teams']['away']['name']}"[:58]
+            label = f"{prefix}{fix['teams']['home']['name']} vs {fix['teams']['away']['name']}"[:58]
             items.append((label, int(fix["fixture"]["id"])))
     elif sport == "basketball":
         games = api_get("basketball", "games", {"date": date_str})
         featured = [g for g in games if g.get("league", {}).get("id") in BASKETBALL_FEATURED]
         others = [g for g in games if g.get("league", {}).get("id") not in BASKETBALL_FEATURED]
         for g in featured + others:
-            label = f"{g['teams']['home']['name']} vs {g['teams']['away']['name']}"[:58]
+            label = f"{prefix}{g['teams']['home']['name']} vs {g['teams']['away']['name']}"[:58]
             items.append((label, int(g["id"])))
     elif sport in ("volleyball", "rugby", "hockey"):
         games = api_get(sport, "games", {"date": date_str})
         for g in games:
             h_name = g.get("teams", {}).get("home", {}).get("name", "Home")
             a_name = g.get("teams", {}).get("away", {}).get("name", "Away")
-            label = f"{h_name} vs {a_name}"[:58]
+            label = f"{prefix}{h_name} vs {a_name}"[:58]
             items.append((label, int(g["id"])))
     return items
 
 
+def get_upcoming_items(sport: str, days_ahead: int = UPCOMING_DAYS_AHEAD) -> list[tuple[str, int]]:
+    now_utc = datetime.now(timezone.utc)
+    combined: list[tuple[str, int]] = []
+    seen_ids: set[int] = set()
+    for offset in range(1, days_ahead + 1):
+        d_str = (now_utc + timedelta(days=offset)).strftime("%Y-%m-%d")
+        for label, match_id in get_items_for_date(sport, d_str, include_day_tag=True):
+            if match_id not in seen_ids:
+                seen_ids.add(match_id)
+                combined.append((label, match_id))
+    return combined
+
+
+def get_saved_pairs(context: ContextTypes.DEFAULT_TYPE) -> list[dict]:
+    pairs = context.user_data.get("saved_pairs")
+    if not isinstance(pairs, list):
+        pairs = []
+        context.user_data["saved_pairs"] = pairs
+    return pairs
+
+
+async def run_pair_analysis(
+    message,
+    sport: str,
+    pair_text: str,
+    reply_markup: InlineKeyboardMarkup,
+):
+    cleaned = pair_text.strip()
+    if " vs " in cleaned.lower():
+        t1, t2 = [x.strip() for x in cleaned.lower().split(" vs ", 1)]
+        sport_label, _ = SPORTS_META[sport]
+        msg = await message.reply_text(f"Analyzing {sport_label} pair: {t1.title()} vs {t2.title()}...")
+        if sport == "football":
+            fix = find_football_match(t1, t2)
+            report = (
+                analyze_football_fixture(fix)
+                if fix
+                else f"No upcoming Football fixture found for {t1.title()} vs {t2.title()}."
+            )
+        elif sport == "basketball":
+            game = find_basketball_match(t1, t2)
+            report = (
+                analyze_basketball_game(game)
+                if game
+                else f"No upcoming Basketball game found for {t1.title()} vs {t2.title()}."
+            )
+        elif sport == "volleyball":
+            game = find_volleyball_match(t1, t2)
+            report = (
+                analyze_volleyball_game(game)
+                if game
+                else f"No upcoming Volleyball game found for {t1.title()} vs {t2.title()}."
+            )
+        elif sport == "rugby":
+            game = find_rugby_match(t1, t2)
+            report = (
+                analyze_rugby_game(game)
+                if game
+                else f"No upcoming Rugby game found for {t1.title()} vs {t2.title()}."
+            )
+        else:
+            game = find_hockey_match(t1, t2)
+            report = (
+                analyze_hockey_game(game)
+                if game
+                else f"No upcoming Hockey game found for {t1.title()} vs {t2.title()}."
+            )
+        await msg.edit_text(report, reply_markup=reply_markup)
+    else:
+        msg = await message.reply_text(f"Analyzing market pair/asset: {cleaned.upper()}...")
+        report = analyze_market_asset(cleaned)
+        await msg.edit_text(report, reply_markup=reply_markup)
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    saved_pairs = get_saved_pairs(context)
     context.user_data.clear()
     context.user_data["sport"] = "football"
+    context.user_data["saved_pairs"] = saved_pairs
     await update.message.reply_text(
         WELCOME_TEXT,
         reply_markup=main_sport_keyboard(),
@@ -747,6 +1003,56 @@ async def commands_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def addpair_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    sport = context.user_data.get("sport", "football")
+    raw = " ".join(context.args).strip()
+    if not raw:
+        context.user_data["awaiting_addpair"] = True
+        await update.message.reply_text(
+            "Send the matchup or market pair you want to add.\n\n"
+            "Examples:\n"
+            "- Arsenal vs Chelsea\n"
+            "- Gold (or XAU/USD)\n"
+            "- EUR/USD\n"
+            "- BTC/USD\n"
+            "- AAPL",
+            reply_markup=back_to_menu_keyboard(),
+        )
+        return
+
+    pairs = get_saved_pairs(context)
+    entry_type = "sport" if " vs " in raw.lower() else "market"
+    if not any(p.get("value", "").lower() == raw.lower() for p in pairs):
+        pairs.append({"value": raw, "type": entry_type, "sport": sport})
+
+    await update.message.reply_text(f"Added '{raw}' to your saved pairs.")
+    await run_pair_analysis(update.message, sport, raw, sport_action_keyboard(sport))
+
+
+async def pairs_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    pairs = get_saved_pairs(context)
+    if not pairs:
+        await update.message.reply_text(
+            "You have no saved pairs yet.\nUse /addpair Arsenal vs Chelsea, /addpair Gold, or /addpair EUR/USD.",
+            reply_markup=main_sport_keyboard(),
+        )
+        return
+
+    keyboard = [
+        [InlineKeyboardButton(f"Analyze: {p['value']}"[:58], callback_data=f"pairrun:{idx}")]
+        for idx, p in enumerate(pairs[:15])
+    ]
+    keyboard.append([
+        InlineKeyboardButton("Add Pair", callback_data="pairs:ask"),
+        InlineKeyboardButton("Clear All", callback_data="pairs:clear"),
+    ])
+    keyboard.append([InlineKeyboardButton("Back to Menu", callback_data="menu:main")])
+    await update.message.reply_text(
+        "Your Saved Pairs (tap one to analyze):",
+        reply_markup=InlineKeyboardMarkup(keyboard),
+    )
+
+
 async def predict_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     sport = context.user_data.get("sport", "football")
     text = " ".join(context.args)
@@ -762,13 +1068,27 @@ async def predict_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def text_matchup_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = (update.message.text or "").strip()
+    sport = context.user_data.get("sport", "football")
+
+    if context.user_data.get("awaiting_addpair"):
+        context.user_data["awaiting_addpair"] = False
+        if not text:
+            await update.message.reply_text("Please send a valid matchup, ticker, or pair.")
+            return
+        pairs = get_saved_pairs(context)
+        entry_type = "sport" if " vs " in text.lower() else "market"
+        if not any(p.get("value", "").lower() == text.lower() for p in pairs):
+            pairs.append({"value": text, "type": entry_type, "sport": sport})
+        await update.message.reply_text(f"Added '{text}' to your saved pairs.")
+        await run_pair_analysis(update.message, sport, text, sport_action_keyboard(sport))
+        return
+
     if not context.user_data.get("awaiting_predict"):
         return
-    text = update.message.text or ""
     if " vs " not in text.lower():
         await update.message.reply_text("Please use the format: Team A vs Team B")
         return
-    sport = context.user_data.get("sport", "football")
     context.user_data["awaiting_predict"] = False
     await run_manual_prediction(update, sport, text)
 
@@ -780,19 +1100,39 @@ async def run_manual_prediction(update: Update, sport: str, query_text: str):
 
     if sport == "football":
         fix = find_football_match(t1, t2)
-        report = analyze_football_fixture(fix) if fix else f"No upcoming Football fixture found for {t1.title()} vs {t2.title()}."
+        report = (
+            analyze_football_fixture(fix)
+            if fix
+            else f"No upcoming Football fixture found for {t1.title()} vs {t2.title()}."
+        )
     elif sport == "basketball":
         game = find_basketball_match(t1, t2)
-        report = analyze_basketball_game(game) if game else f"No upcoming Basketball game found for {t1.title()} vs {t2.title()}."
+        report = (
+            analyze_basketball_game(game)
+            if game
+            else f"No upcoming Basketball game found for {t1.title()} vs {t2.title()}."
+        )
     elif sport == "volleyball":
         game = find_volleyball_match(t1, t2)
-        report = analyze_volleyball_game(game) if game else f"No upcoming Volleyball game found for {t1.title()} vs {t2.title()}."
+        report = (
+            analyze_volleyball_game(game)
+            if game
+            else f"No upcoming Volleyball game found for {t1.title()} vs {t2.title()}."
+        )
     elif sport == "rugby":
         game = find_rugby_match(t1, t2)
-        report = analyze_rugby_game(game) if game else f"No upcoming Rugby game found for {t1.title()} vs {t2.title()}."
+        report = (
+            analyze_rugby_game(game)
+            if game
+            else f"No upcoming Rugby game found for {t1.title()} vs {t2.title()}."
+        )
     else:
         game = find_hockey_match(t1, t2)
-        report = analyze_hockey_game(game) if game else f"No upcoming Hockey game found for {t1.title()} vs {t2.title()}."
+        report = (
+            analyze_hockey_game(game)
+            if game
+            else f"No upcoming Hockey game found for {t1.title()} vs {t2.title()}."
+        )
 
     await msg.edit_text(report, reply_markup=sport_action_keyboard(sport))
 
@@ -803,8 +1143,10 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = query.data or ""
 
     if data == "menu:main":
+        saved_pairs = get_saved_pairs(context)
         context.user_data.clear()
         context.user_data["sport"] = "football"
+        context.user_data["saved_pairs"] = saved_pairs
         await query.edit_message_text(
             WELCOME_TEXT,
             reply_markup=main_sport_keyboard(),
@@ -825,12 +1167,98 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+    if data == "pairs:ask":
+        context.user_data["awaiting_addpair"] = True
+        context.user_data["awaiting_predict"] = False
+        await query.edit_message_text(
+            "Add a Sports Matchup or Market Pair\n\n"
+            "Type one of these and send:\n"
+            "- Arsenal vs Chelsea\n"
+            "- Gold (or XAU/USD)\n"
+            "- EUR/USD\n"
+            "- BTC/USD\n"
+            "- AAPL",
+            reply_markup=back_to_menu_keyboard(),
+        )
+        return
+
+    if data == "pairs:clear":
+        context.user_data["saved_pairs"] = []
+        await query.edit_message_text(
+            "Cleared all saved pairs.",
+            reply_markup=main_sport_keyboard(),
+        )
+        return
+
+    if data == "pairs:list":
+        pairs = get_saved_pairs(context)
+        if not pairs:
+            await query.edit_message_text(
+                "No saved pairs yet. Tap 'Add Pair (Sports/Markets)' to add one.",
+                reply_markup=main_sport_keyboard(),
+            )
+            return
+        keyboard = [
+            [InlineKeyboardButton(f"Analyze: {p['value']}"[:58], callback_data=f"pairrun:{idx}")]
+            for idx, p in enumerate(pairs[:15])
+        ]
+        keyboard.append([
+            InlineKeyboardButton("Add Pair", callback_data="pairs:ask"),
+            InlineKeyboardButton("Clear All", callback_data="pairs:clear"),
+        ])
+        keyboard.append([InlineKeyboardButton("Back to Menu", callback_data="menu:main")])
+        await query.edit_message_text(
+            "Saved Pairs (tap one to analyze):",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+        return
+
+    if data.startswith("pairrun:"):
+        idx = int(data.split(":", 1)[1])
+        pairs = get_saved_pairs(context)
+        if idx < 0 or idx >= len(pairs):
+            await query.edit_message_text("Saved pair not found.", reply_markup=main_sport_keyboard())
+            return
+        item = pairs[idx]
+        sport = item.get("sport") or context.user_data.get("sport", "football")
+        val = item["value"]
+        if " vs " in val.lower():
+            t1, t2 = [x.strip() for x in val.lower().split(" vs ", 1)]
+            sport_label, _ = SPORTS_META[sport]
+            await query.edit_message_text(f"Analyzing {sport_label}: {t1.title()} vs {t2.title()}...")
+            if sport == "football":
+                fix = find_football_match(t1, t2)
+                report = analyze_football_fixture(fix) if fix else f"No upcoming Football fixture found for {t1.title()} vs {t2.title()}."
+            elif sport == "basketball":
+                game = find_basketball_match(t1, t2)
+                report = analyze_basketball_game(game) if game else f"No upcoming Basketball game found for {t1.title()} vs {t2.title()}."
+            elif sport == "volleyball":
+                game = find_volleyball_match(t1, t2)
+                report = analyze_volleyball_game(game) if game else f"No upcoming Volleyball game found for {t1.title()} vs {t2.title()}."
+            elif sport == "rugby":
+                game = find_rugby_match(t1, t2)
+                report = analyze_rugby_game(game) if game else f"No upcoming Rugby game found for {t1.title()} vs {t2.title()}."
+            else:
+                game = find_hockey_match(t1, t2)
+                report = analyze_hockey_game(game) if game else f"No upcoming Hockey game found for {t1.title()} vs {t2.title()}."
+        else:
+            await query.edit_message_text(f"Analyzing market pair/asset: {val.upper()}...")
+            report = analyze_market_asset(val)
+
+        nav = InlineKeyboardMarkup([
+            [InlineKeyboardButton("Back to My Pairs", callback_data="pairs:list")],
+            [InlineKeyboardButton("Back to Menu", callback_data="menu:main")],
+        ])
+        await query.edit_message_text(report, reply_markup=nav)
+        return
+
     if data.startswith("sport:"):
         sport = data.split(":", 1)[1]
         if sport not in SPORTS_META:
             sport = "football"
         context.user_data["sport"] = sport
         context.user_data["awaiting_predict"] = False
+        context.user_data["awaiting_addpair"] = False
         sport_label, _ = SPORTS_META[sport]
         await query.edit_message_text(
             f"{sport_label} Selected\n\nChoose an option below:",
@@ -844,6 +1272,7 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
             sport = "football"
         context.user_data["sport"] = sport
         context.user_data["awaiting_predict"] = True
+        context.user_data["awaiting_addpair"] = False
         sport_label, example = SPORTS_META[sport]
         await query.edit_message_text(
             f"Predict {sport_label} Matchup\n\n"
@@ -865,7 +1294,7 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if page == 0:
             await query.edit_message_text(f"Loading today's {sport_label} fixtures ({date_str})...")
 
-        items = get_ordered_items(sport, date_str)
+        items = get_items_for_date(sport, date_str, include_day_tag=False)
         if not items:
             await query.edit_message_text(
                 f"No {sport_label} fixtures scheduled for {date_str}.",
@@ -904,6 +1333,60 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+    if data.startswith("upcoming:"):
+        parts = data.split(":")
+        sport = parts[1] if len(parts) > 1 and parts[1] in SPORTS_META else "football"
+        page = int(parts[2]) if len(parts) > 2 else 0
+        context.user_data["sport"] = sport
+        now_utc = datetime.now(timezone.utc)
+        start_after_today = (now_utc + timedelta(days=1)).strftime("%Y-%m-%d")
+        end_window = (now_utc + timedelta(days=UPCOMING_DAYS_AHEAD)).strftime("%Y-%m-%d")
+        sport_label, _ = SPORTS_META[sport]
+
+        if page == 0:
+            await query.edit_message_text(
+                f"Loading upcoming {sport_label} matches (after today: {start_after_today} to {end_window})..."
+            )
+
+        items = get_upcoming_items(sport, days_ahead=UPCOMING_DAYS_AHEAD)
+        if not items:
+            await query.edit_message_text(
+                f"No upcoming {sport_label} matches found after today ({start_after_today} to {end_window}).",
+                reply_markup=sport_action_keyboard(sport),
+            )
+            return
+
+        total_pages = max(1, math.ceil(len(items) / FIXTURES_PER_PAGE))
+        page = max(0, min(page, total_pages - 1))
+        start_idx = page * FIXTURES_PER_PAGE
+        end_idx = start_idx + FIXTURES_PER_PAGE
+        page_items = items[start_idx:end_idx]
+
+        keyboard = [
+            [InlineKeyboardButton(label, callback_data=f"fix:{sport}:{match_id}")]
+            for label, match_id in page_items
+        ]
+
+        nav_row = []
+        if page > 0:
+            nav_row.append(InlineKeyboardButton("Prev", callback_data=f"upcoming:{sport}:{page - 1}"))
+        if end_idx < len(items):
+            nav_row.append(InlineKeyboardButton("More", callback_data=f"upcoming:{sport}:{page + 1}"))
+        if nav_row:
+            keyboard.append(nav_row)
+
+        keyboard.append([InlineKeyboardButton("Back", callback_data=f"sport:{sport}")])
+
+        header = f"Upcoming {sport_label} Matches ({start_after_today} to {end_window} UTC)"
+        if total_pages > 1:
+            header += f" - Page {page + 1}/{total_pages}"
+
+        await query.edit_message_text(
+            f"{header}\nTap a match:",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+        return
+
     if data.startswith("fix:"):
         _, sport, match_id_str = data.split(":", 2)
         if sport not in SPORTS_META:
@@ -929,7 +1412,10 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
             report = analyze_hockey_game(res[0]) if res else "Game not found."
 
         nav = InlineKeyboardMarkup([
-            [InlineKeyboardButton("Back to Today's Fixtures", callback_data=f"today:{sport}:0")],
+            [
+                InlineKeyboardButton("Today's Fixtures", callback_data=f"today:{sport}:0"),
+                InlineKeyboardButton("Upcoming Matches", callback_data=f"upcoming:{sport}:0"),
+            ],
             [InlineKeyboardButton("Change Sport", callback_data="menu:main")],
         ])
         await query.edit_message_text(report, reply_markup=nav)
@@ -939,6 +1425,8 @@ async def post_init(application: Application):
     await application.bot.set_my_commands([
         BotCommand("start", "Welcome screen and sport menu"),
         BotCommand("predict", "Predict a specific matchup"),
+        BotCommand("addpair", "Add & analyze a matchup or market pair"),
+        BotCommand("pairs", "View or manage saved pairs"),
         BotCommand("about", "About this bot and how it works"),
         BotCommand("commands", "List all available commands"),
     ])
@@ -953,7 +1441,10 @@ if __name__ == "__main__":
     app.add_handler(CommandHandler("about", about_command))
     app.add_handler(CommandHandler("commands", commands_command))
     app.add_handler(CommandHandler("predict", predict_command))
+    app.add_handler(CommandHandler("addpair", addpair_command))
+    app.add_handler(CommandHandler("pairs", pairs_command))
     app.add_handler(CallbackQueryHandler(button_router))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_matchup_handler))
     print("Multi-Sport Bot is running! Press Ctrl+C to stop.")
     app.run_polling()
+ 
