@@ -194,10 +194,24 @@ def odds_api_get(path: str, params: dict | None = None):
         try:
             body = response.json()
             if isinstance(body, dict):
-                message = str(body.get("message") or body.get("error") or "")
+                message = str(
+                    body.get("message")
+                    or body.get("error")
+                    or body.get("detail")
+                    or ""
+                )
+            elif isinstance(body, str):
+                message = body
         except ValueError:
-            pass
-        logging.warning("The Odds API returned HTTP %s.", response.status_code)
+            message = str(getattr(response, "text", "") or "")
+        if ODDS_API_KEY:
+            message = message.replace(ODDS_API_KEY, "[redacted]")
+        message = " ".join(message.split())[:300]
+        logging.warning(
+            "The Odds API returned HTTP %s%s",
+            response.status_code,
+            f": {message}" if message else ".",
+        )
         details = f": {message}" if message else ""
         raise SportsDataError(
             f"The Odds API request failed (HTTP {response.status_code}){details}"

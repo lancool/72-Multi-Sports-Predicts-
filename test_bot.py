@@ -72,6 +72,21 @@ class BotBehaviorTests(unittest.TestCase):
         self.assertEqual(result, [{"key": "soccer_epl"}])
         self.assertEqual(request.call_args.kwargs["params"]["apiKey"], "sample-key")
 
+    def test_api_error_includes_provider_message_but_redacts_key(self):
+        response = Mock()
+        response.ok = False
+        response.status_code = 422
+        response.json.return_value = {"message": "Invalid parameter"}
+        with patch("bot.ODDS_API_KEY", "secret-key"), patch(
+            "bot.requests.get",
+            return_value=response,
+        ):
+            with self.assertRaises(bot.SportsDataError) as error:
+                bot.odds_api_get("/sports/soccer_epl/events")
+        self.assertIn("HTTP 422", str(error.exception))
+        self.assertIn("Invalid parameter", str(error.exception))
+        self.assertNotIn("secret-key", str(error.exception))
+
     def test_missing_match_odds_do_not_produce_a_pick(self):
         event = {
             "id": "event-123",
