@@ -1,3 +1,4 @@
+import asyncio
 import json
 import tempfile
 import unittest
@@ -21,6 +22,7 @@ class BotBehaviorTests(unittest.TestCase):
             self.assertIn(expected, serialized)
         self.assertNotIn("Add Pair", serialized)
         self.assertNotIn("My Pairs", serialized)
+        self.assertNotIn("Change Timezone", serialized)
 
     def test_sports_are_mapped_to_odds_api_sport_key_families(self):
         data = [
@@ -159,6 +161,65 @@ class BotBehaviorTests(unittest.TestCase):
         with patch("bot.fetch_events", return_value=events):
             result = bot.events_for_date("football", "2026-12-11")
         self.assertEqual(result, [events[0]])
+
+    def test_events_are_filtered_using_selected_user_timezone(self):
+        events = [
+            {"commence_time": "2026-12-12T00:30:00Z"},
+            {"commence_time": "2026-12-11T19:00:00Z"},
+        ]
+        with patch("bot.fetch_events", return_value=events):
+            result = bot.events_for_date(
+                "football",
+                "2026-12-11",
+                "America/Los_Angeles",
+            )
+        self.assertEqual(result, events)
+
+    def test_kickoff_and_fixture_label_use_selected_timezone(self):
+        event = {
+            "id": "event-123",
+            "sport_key": "soccer_epl",
+            "sport_title": "English Premier League",
+            "commence_time": "2026-12-11T19:00:00Z",
+            "home_team": "Arsenal",
+            "away_team": "Chelsea",
+        }
+        with patch("bot.event_odds", return_value={"bookmakers": []}):
+            report = bot.analyze_event(event, "football", "Europe/Amsterdam")
+        self.assertIn("20:00 CET (Europe/Amsterdam)", report)
+        self.assertTrue(
+            bot.event_button_label(event, "Europe/Amsterdam").startswith("[12-11 20:00]")
+        )
+
+    def test_timezone_selection_and_reset_preserve_user_preference(self):
+        self.assertTrue(bot.valid_timezone_name("Europe/Amsterdam"))
+        self.assertFalse(bot.valid_timezone_name("Not/A_Timezone"))
+        user_data = {
+            "timezone": "Europe/Amsterdam",
+            "sport": "hockey",
+            "awaiting_predict": True,
+        }
+        bot.reset_user_session(user_data)
+        self.assertEqual(user_data["timezone"], "Europe/Amsterdam")
+        self.assertEqual(user_data["sport"], "football")
+        self.assertNotIn("awaiting_predict", user_data)
+        self.assertIn("/changetimezone", bot.COMMANDS_TEXT)
+        self.assertIn("Europe/Amsterdam", repr(bot.timezone_keyboard()))
+
+    def test_timezone_preference_survives_persistence_reload(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            filepath = Path(temp_dir) / "user_data.pickle"
+            persistence = bot.PicklePersistence(filepath=filepath, on_flush=True)
+            asyncio.run(
+                persistence.update_user_data(
+                    12345,
+                    {"timezone": "Europe/Amsterdam"},
+                )
+            )
+            asyncio.run(persistence.flush())
+            restored = bot.PicklePersistence(filepath=filepath)
+            user_data = asyncio.run(restored.get_user_data())
+        self.assertEqual(user_data[12345]["timezone"], "Europe/Amsterdam")
 
     def test_all_league_errors_are_returned_instead_of_hidden(self):
         with patch("bot.sport_keys", return_value=["soccer_epl"]), patch(

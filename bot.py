@@ -7,6 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -16,6 +17,7 @@ from telegram.ext import (
     CommandHandler,
     ContextTypes,
     MessageHandler,
+    PicklePersistence,
     filters,
 )
 
@@ -26,8 +28,11 @@ ODDS_API_KEY = (
     or ""
 ).strip()
 ODDS_API_BASE = "https://api.the-odds-api.com/v4"
-ODDS_API_REGIONS = os.environ.get("ODDS_API_REGIONS", "us").strip()
+ODDS_API_REGIONS = os.environ.get("ODDS_API_REGIONS", "eu").strip() or "eu"
 ODDS_CACHE_FILE = Path(os.environ.get("ODDS_CACHE_FILE", "odds_cache.json"))
+BOT_PERSISTENCE_FILE = Path(
+    os.environ.get("BOT_PERSISTENCE_FILE", "bot_user_data.pickle")
+)
 
 SPORT_PREFIXES = {
     "football": ("soccer_",),
@@ -43,6 +48,16 @@ SPORTS_META = {
     "rugby": ("Rugby", "Leinster vs Toulouse"),
     "hockey": ("Hockey", "Maple Leafs vs Bruins"),
 }
+TIMEZONE_CHOICES = (
+    ("UTC", "UTC"),
+    ("Europe/London", "London"),
+    ("Europe/Amsterdam", "Central Europe"),
+    ("America/New_York", "New York"),
+    ("America/Los_Angeles", "Los Angeles"),
+    ("Asia/Kolkata", "India"),
+    ("Asia/Tokyo", "Tokyo"),
+    ("Australia/Sydney", "Sydney"),
+)
 FIXTURES_PER_PAGE = 10
 UPCOMING_DAYS_AHEAD = 3
 SPORT_CACHE_SECONDS = 6 * 60 * 60
@@ -63,6 +78,8 @@ ABOUT_TEXT = (
     "--------------------\n"
     "Uses The Odds API for scheduled events and available head-to-head odds across supported leagues. "
     "Competition availability depends on the provider's current coverage and your account.\n\n"
+    "Fixture dates and kickoff times use your saved timezone. Set it on first use or change it with "
+    "/changetimezone. The bookmaker region setting is separate.\n\n"
     "Odds-implied probabilities are estimates, not guarantees or betting advice."
 )
 COMMANDS_TEXT = (
@@ -70,12 +87,14 @@ COMMANDS_TEXT = (
     "--------------------\n"
     "/start - Open the welcome screen and sport menu\n"
     "/predict Team A vs Team B - Find and analyze a matchup in the selected sport\n"
+    "/changetimezone - Choose your fixture display timezone\n"
     "/about - View bot description\n"
     "/commands - Show this command list\n\n"
     "Examples:\n"
     "- /predict Arsenal vs Chelsea\n"
     "- /predict Lakers vs Celtics\n"
-    "- /predict Maple Leafs vs Bruins"
+    "- /predict Maple Leafs vs Bruins\n"
+    "- /changetimezone"
 )
 
 logging.basicConfig(
@@ -331,31 +350,56 @@ def parse_event_time(value: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
-def events_for_date(sport: str, date_str: str) -> list[dict]:
+def get_timezone(timezone_name: str | None) -> ZoneInfo:
+    try:
+        return ZoneInfo(timezone_name or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def valid_timezone_name(timezone_name: str) -> bool:
+    try:
+        ZoneInfo(timezone_name)
+        return True
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+
+
+def events_for_date(
+    sport: str,
+    date_str: str,
+    timezone_name: str = "UTC",
+) -> list[dict]:
+    selected_zone = get_timezone(timezone_name)
     return [
         event for event in fetch_events(sport)
-        if parse_event_time(event["commence_time"]).strftime("%Y-%m-%d") == date_str
+        if parse_event_time(event["commence_time"]).astimezone(selected_zone).strftime("%Y-%m-%d") == date_str
     ]
 
 
-def upcoming_events(sport: str, days_ahead: int = UPCOMING_DAYS_AHEAD) -> list[dict]:
-    today = datetime.now(timezone.utc).date()
+def upcoming_events(
+    sport: str,
+    days_ahead: int = UPCOMING_DAYS_AHEAD,
+    timezone_name: str = "UTC",
+) -> list[dict]:
+    selected_zone = get_timezone(timezone_name)
+    today = datetime.now(selected_zone).date()
     end_date = today + timedelta(days=days_ahead)
     return [
         event for event in fetch_events(sport)
-        if today < parse_event_time(event["commence_time"]).date() <= end_date
+        if today < parse_event_time(event["commence_time"]).astimezone(selected_zone).date() <= end_date
     ]
 
 
 def event_odds(sport_key: str, event_id: str, commence_time: str | None = None):
-    cache_key = f"{sport_key}:{event_id}:{ODDS_API_REGIONS or 'us'}:h2h"
+    cache_key = f"{sport_key}:{event_id}:{ODDS_API_REGIONS}:h2h"
     cached = cache_get("odds", cache_key)
     if cached is not None:
         return cached
     result = odds_api_get(
         f"/sports/{sport_key}/events/{event_id}/odds",
         {
-            "regions": ODDS_API_REGIONS or "us",
+            "regions": ODDS_API_REGIONS,
             "markets": "h2h",
             "oddsFormat": "decimal",
             "dateFormat": "iso",
@@ -414,7 +458,7 @@ def event_probabilities(event: dict, odds_data: dict) -> dict[str, float]:
     }
 
 
-def analyze_event(event: dict, sport: str) -> str:
+def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     odds_data = event_odds(
         event["sport_key"],
         event["id"],
@@ -422,16 +466,19 @@ def analyze_event(event: dict, sport: str) -> str:
     )
     probabilities = event_probabilities(event, odds_data)
     home, away = event["home_team"], event["away_team"]
-    commence = parse_event_time(event["commence_time"])
+    commence = parse_event_time(event["commence_time"]).astimezone(
+        get_timezone(timezone_name)
+    )
+    tz_label = commence.tzname() or timezone_name
     title = event.get("sport_title") or SPORTS_META[sport][0]
     lines = [
         f"{home} vs {away}",
-        f"{title} | {commence.strftime('%Y-%m-%d %H:%M UTC')}",
+        f"{title} | {commence.strftime('%Y-%m-%d %H:%M')} {tz_label} ({timezone_name})",
         "--------------------",
     ]
     if not probabilities:
         lines.extend([
-            f"Head-to-head odds are unavailable for the selected region ({ODDS_API_REGIONS or 'us'}).",
+            f"Head-to-head odds are unavailable for the selected region ({ODDS_API_REGIONS}).",
             "No probability or pick is reported without odds.",
         ])
         return "\n".join(lines)
@@ -452,7 +499,7 @@ def analyze_event(event: dict, sport: str) -> str:
         f"({probabilities[best_outcome] * 100:.1f}%).",
     ])
     bookmakers = len(odds_data.get("bookmakers", []))
-    lines.append(f"Bookmakers: {bookmakers} | Region(s): {ODDS_API_REGIONS or 'us'}")
+    lines.append(f"Bookmakers: {bookmakers} | Region(s): {ODDS_API_REGIONS}")
     return "\n".join(lines)
 
 
@@ -466,11 +513,19 @@ def find_event_for_match(sport: str, team1: str, team2: str):
     )
 
 
-def event_button_label(event: dict, include_date: bool = False) -> str:
-    prefix = ""
-    if include_date:
-        prefix = f"[{parse_event_time(event['commence_time']).strftime('%m-%d')}] "
-    return f"{prefix}{event['home_team']} vs {event['away_team']}"[:58]
+def event_button_label(
+    event: dict,
+    timezone_name: str = "UTC",
+) -> str:
+    local_time = parse_event_time(event["commence_time"]).astimezone(
+        get_timezone(timezone_name)
+    )
+    prefix = f"[{local_time.strftime('%m-%d %H:%M')}] "
+    teams = f"{event['home_team']} vs {event['away_team']}"
+    available = max(1, 58 - len(prefix))
+    if len(teams) > available:
+        teams = teams[:available - 3].rstrip() + "..."
+    return prefix + teams
 
 
 def main_sport_keyboard() -> InlineKeyboardMarkup:
@@ -510,10 +565,92 @@ def back_to_menu_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
+def timezone_keyboard() -> InlineKeyboardMarkup:
+    rows = []
+    for index in range(0, len(TIMEZONE_CHOICES), 2):
+        rows.append([
+            InlineKeyboardButton(
+                label,
+                callback_data=f"timezone:{zone_name}",
+            )
+            for zone_name, label in TIMEZONE_CHOICES[index:index + 2]
+        ])
+    return InlineKeyboardMarkup(rows)
+
+
+def timezone_prompt_text() -> str:
+    return (
+        "Choose the timezone to use for fixture dates and kickoff times.\n"
+        "You can choose a button or enter an IANA timezone such as "
+        "Europe/Paris or America/Chicago.\n\n"
+        f"Odds/bookmaker region is {ODDS_API_REGIONS}; it is separate "
+        "from your display timezone."
+    )
+
+
+def main_menu_text(context: ContextTypes.DEFAULT_TYPE) -> str:
+    zone_name = context.user_data.get("timezone", "UTC")
+    return f"{WELCOME_TEXT}\n\nDisplay timezone: {zone_name}"
+
+
+def reset_user_session(user_data: dict) -> None:
+    timezone_name = user_data.get("timezone")
+    user_data.clear()
+    if timezone_name and valid_timezone_name(timezone_name):
+        user_data["timezone"] = timezone_name
+    user_data["sport"] = "football"
+
+
+async def change_timezone_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+):
+    context.user_data["awaiting_timezone"] = True
+    context.user_data["awaiting_predict"] = False
+    await update.message.reply_text(
+        timezone_prompt_text(),
+        reply_markup=timezone_keyboard(),
+    )
+
+
+async def save_timezone(
+    timezone_name: str,
+    context: ContextTypes.DEFAULT_TYPE,
+    message=None,
+    query=None,
+):
+    if not valid_timezone_name(timezone_name):
+        error = "I couldn't recognize that timezone. Choose a button or use an IANA name like Europe/Paris."
+        if query:
+            await query.edit_message_text(error, reply_markup=timezone_keyboard())
+        else:
+            await message.reply_text(error, reply_markup=timezone_keyboard())
+        return
+
+    context.user_data["timezone"] = timezone_name
+    context.user_data["awaiting_timezone"] = False
+    context.user_data["awaiting_predict"] = False
+    await context.application.update_persistence()
+    text = f"Timezone saved: {timezone_name}\n\n{main_menu_text(context)}"
+    if query:
+        await query.edit_message_text(text, reply_markup=main_sport_keyboard())
+    else:
+        await message.reply_text(text, reply_markup=main_sport_keyboard())
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data.clear()
-    context.user_data["sport"] = "football"
-    await update.message.reply_text(WELCOME_TEXT, reply_markup=main_sport_keyboard())
+    reset_user_session(context.user_data)
+    if "timezone" not in context.user_data:
+        context.user_data["awaiting_timezone"] = True
+        await update.message.reply_text(
+            timezone_prompt_text(),
+            reply_markup=timezone_keyboard(),
+        )
+        return
+    await update.message.reply_text(
+        main_menu_text(context),
+        reply_markup=main_sport_keyboard(),
+    )
 
 
 async def about_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -538,6 +675,13 @@ async def predict_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def text_matchup_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.user_data.get("awaiting_timezone"):
+        await save_timezone(
+            (update.message.text or "").strip(),
+            context,
+            message=update.message,
+        )
+        return
     if not context.user_data.get("awaiting_predict"):
         return
     text = (update.message.text or "").strip()
@@ -566,7 +710,12 @@ async def run_manual_prediction(update: Update, sport: str, query_text: str):
         if event is None:
             report = f"No upcoming {label} event found for {team1} vs {team2}."
         else:
-            report = await asyncio.to_thread(analyze_event, event, sport)
+            report = await asyncio.to_thread(
+                analyze_event,
+                event,
+                sport,
+                context.user_data.get("timezone", "UTC"),
+            )
     except SportsDataError as exc:
         report = str(exc)
     await message.edit_text(report, reply_markup=sport_action_keyboard(sport))
@@ -586,7 +735,8 @@ async def show_events(
     page: int,
     events: list[dict],
     heading: str,
-    include_date: bool,
+    is_upcoming: bool,
+    timezone_name: str,
 ):
     if not events:
         await query.edit_message_text(
@@ -606,19 +756,19 @@ async def show_events(
         event_map[event["id"]] = event
         keyboard.append([
             InlineKeyboardButton(
-                event_button_label(event, include_date),
+                event_button_label(event, timezone_name),
                 callback_data=f"fix:{sport}:{event['id']}",
             )
         ])
 
     navigation = []
     if page:
-        callback = "upcoming" if include_date else "today"
+        callback = "upcoming" if is_upcoming else "today"
         navigation.append(
             InlineKeyboardButton("Prev", callback_data=f"{callback}:{sport}:{page - 1}")
         )
     if start_index + FIXTURES_PER_PAGE < len(events):
-        callback = "upcoming" if include_date else "today"
+        callback = "upcoming" if is_upcoming else "today"
         navigation.append(
             InlineKeyboardButton("More", callback_data=f"{callback}:{sport}:{page + 1}")
         )
@@ -638,9 +788,25 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = query.data or ""
 
     if data == "menu:main":
-        context.user_data.clear()
-        context.user_data["sport"] = "football"
-        await query.edit_message_text(WELCOME_TEXT, reply_markup=main_sport_keyboard())
+        reset_user_session(context.user_data)
+        if "timezone" not in context.user_data:
+            context.user_data["awaiting_timezone"] = True
+            await query.edit_message_text(
+                timezone_prompt_text(),
+                reply_markup=timezone_keyboard(),
+            )
+            return
+        await query.edit_message_text(
+            main_menu_text(context),
+            reply_markup=main_sport_keyboard(),
+        )
+        return
+    if data.startswith("timezone:"):
+        await save_timezone(
+            data.split(":", 1)[1],
+            context,
+            query=query,
+        )
         return
     if data == "info:about":
         await query.edit_message_text(ABOUT_TEXT, reply_markup=back_to_menu_keyboard())
@@ -679,26 +845,46 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         page = parse_page(parts)
         context.user_data["sport"] = sport
         label = SPORTS_META[sport][0]
+        timezone_name = context.user_data.get("timezone", "UTC")
+        selected_zone = get_timezone(timezone_name)
         try:
             if mode == "today":
-                date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-                await query.edit_message_text(f"Loading today's {label} fixtures ({date_str} UTC)...")
-                events = await asyncio.to_thread(events_for_date, sport, date_str)
+                date_str = datetime.now(selected_zone).strftime("%Y-%m-%d")
+                await query.edit_message_text(
+                    f"Loading today's {label} fixtures ({date_str}, {timezone_name})..."
+                )
+                events = await asyncio.to_thread(
+                    events_for_date,
+                    sport,
+                    date_str,
+                    timezone_name,
+                )
                 await show_events(
                     query, context, sport, page, events,
-                    f"Today's {label} Fixtures ({date_str} UTC)", False,
+                    f"Today's {label} Fixtures ({date_str}, {timezone_name})",
+                    False,
+                    timezone_name,
                 )
             else:
-                now = datetime.now(timezone.utc)
+                now = datetime.now(selected_zone)
                 start_date = (now + timedelta(days=1)).strftime("%Y-%m-%d")
                 end_date = (now + timedelta(days=UPCOMING_DAYS_AHEAD)).strftime("%Y-%m-%d")
                 await query.edit_message_text(
-                    f"Loading upcoming {label} fixtures ({start_date} to {end_date} UTC)..."
+                    f"Loading upcoming {label} fixtures "
+                    f"({start_date} to {end_date}, {timezone_name})..."
                 )
-                events = await asyncio.to_thread(upcoming_events, sport, UPCOMING_DAYS_AHEAD)
+                events = await asyncio.to_thread(
+                    upcoming_events,
+                    sport,
+                    UPCOMING_DAYS_AHEAD,
+                    timezone_name,
+                )
                 await show_events(
                     query, context, sport, page, events,
-                    f"Upcoming {label} Fixtures ({start_date} to {end_date} UTC)", True,
+                    f"Upcoming {label} Fixtures "
+                    f"({start_date} to {end_date}, {timezone_name})",
+                    True,
+                    timezone_name,
                 )
         except SportsDataError as exc:
             await query.edit_message_text(
@@ -722,7 +908,12 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         await query.edit_message_text(f"Analyzing {event['home_team']} vs {event['away_team']}...")
         try:
-            report = await asyncio.to_thread(analyze_event, event, sport)
+            report = await asyncio.to_thread(
+                analyze_event,
+                event,
+                sport,
+                context.user_data.get("timezone", "UTC"),
+            )
         except SportsDataError as exc:
             report = str(exc)
         nav = InlineKeyboardMarkup([
@@ -739,6 +930,7 @@ async def post_init(application: Application):
     await application.bot.set_my_commands([
         BotCommand("start", "Welcome screen and sport menu"),
         BotCommand("predict", "Predict a specific matchup"),
+        BotCommand("changetimezone", "Change your display timezone"),
         BotCommand("about", "About this bot"),
         BotCommand("commands", "List available commands"),
     ])
@@ -758,8 +950,20 @@ if __name__ == "__main__":
         )
 
     asyncio.set_event_loop(asyncio.new_event_loop())
-    app = Application.builder().token(TELEGRAM_TOKEN).post_init(post_init).build()
+    BOT_PERSISTENCE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    persistence = PicklePersistence(
+        filepath=BOT_PERSISTENCE_FILE,
+        update_interval=5,
+    )
+    app = (
+        Application.builder()
+        .token(TELEGRAM_TOKEN)
+        .persistence(persistence)
+        .post_init(post_init)
+        .build()
+    )
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("changetimezone", change_timezone_command))
     app.add_handler(CommandHandler("about", about_command))
     app.add_handler(CommandHandler("commands", commands_command))
     app.add_handler(CommandHandler("predict", predict_command))
