@@ -119,6 +119,23 @@ class BotBehaviorTests(unittest.TestCase):
         finally:
             bot._cache_data = previous_cache
 
+    def test_event_endpoint_only_receives_supported_date_format_parameter(self):
+        event = {
+            "id": "event-123",
+            "home_team": "Arsenal",
+            "away_team": "Chelsea",
+            "commence_time": "2026-12-11T19:00:00Z",
+        }
+        with patch("bot.cache_get", return_value=None), patch(
+            "bot.odds_api_get",
+            return_value=[event],
+        ) as request, patch("bot.cache_set"):
+            self.assertEqual(bot.fetch_events_for_key("soccer_epl"), [event])
+        self.assertEqual(
+            request.call_args.args,
+            ("/sports/soccer_epl/events", {"dateFormat": "iso"}),
+        )
+
     def test_events_are_filtered_to_requested_utc_date(self):
         events = [
             {"commence_time": "2026-12-11T19:00:00Z"},

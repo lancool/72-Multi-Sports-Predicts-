@@ -82,6 +82,7 @@ logging.basicConfig(
     format="%(asctime)s - %(levelname)s - %(message)s",
     level=logging.INFO,
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 class SportsDataError(Exception):
@@ -248,15 +249,9 @@ def fetch_events_for_key(key: str) -> list[dict]:
     if cached is not None:
         return cached
 
-    now_utc = datetime.now(timezone.utc)
-    window_end = now_utc + timedelta(days=UPCOMING_DAYS_AHEAD)
     result = odds_api_get(
         f"/sports/{key}/events",
-        {
-            "dateFormat": "iso",
-            "commenceTimeFrom": now_utc.isoformat().replace("+00:00", "Z"),
-            "commenceTimeTo": window_end.isoformat().replace("+00:00", "Z"),
-        },
+        {"dateFormat": "iso"},
     )
     if not isinstance(result, list):
         raise SportsDataError(f"The Odds API returned invalid events for {key}.")
