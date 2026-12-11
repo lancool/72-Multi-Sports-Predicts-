@@ -4,9 +4,12 @@ import logging
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
 from filelock import FileLock, Timeout
 from flask import Flask, jsonify, request
 from telegram import Update
+
+load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
 import bot
 

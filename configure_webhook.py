@@ -1,19 +1,26 @@
 import asyncio
 import getpass
+import os
 import re
+from pathlib import Path
 from urllib.parse import urlparse
 
+from dotenv import load_dotenv
 from telegram import Bot
+
+load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
 from bot import BOT_COMMANDS
 from webhook_app import WEBHOOK_PATH
 
 
 def get_webhook_url() -> str:
-    url = input(
-        "Public HTTPS webhook URL "
-        f"(must end with {WEBHOOK_PATH}): "
-    ).strip()
+    url = os.environ.get("TELEGRAM_WEBHOOK_URL", "").strip()
+    if not url:
+        url = input(
+            "Public HTTPS webhook URL "
+            f"(must end with {WEBHOOK_PATH}): "
+        ).strip()
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.netloc:
         raise SystemExit("Webhook URL must be a valid public HTTPS URL.")
@@ -41,20 +48,30 @@ async def configure_webhook(token: str, url: str, secret: str) -> None:
 
 
 def main() -> None:
-    token = getpass.getpass("Telegram bot token: ").strip()
+    token = (
+        os.environ.get("TELEGRAM_TOKEN", "").strip()
+        or getpass.getpass("Telegram bot token: ").strip()
+    )
     if not token:
         raise SystemExit("A Telegram bot token is required.")
 
     url = get_webhook_url()
-    secret = getpass.getpass(
-        "Webhook secret (generate a random value of 1-256 letters, digits, _ or -): "
-    ).strip()
+    secret = (
+        os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
+        or getpass.getpass(
+            "Webhook secret (generate a random value of 1-256 letters, digits, _ or -): "
+        ).strip()
+    )
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", secret):
         raise SystemExit("Webhook secret contains unsupported characters or length.")
 
     asyncio.run(configure_webhook(token, url, secret))
     print("Telegram webhook configured and bot commands registered.")
-    print("Set TELEGRAM_WEBHOOK_SECRET in your WSGI environment to the same secret.")
+    if "TELEGRAM_WEBHOOK_SECRET" not in os.environ:
+        print(
+            "Add TELEGRAM_WEBHOOK_SECRET to .env with the same secret, "
+            "then reload the web app."
+        )
 
 
 if __name__ == "__main__":

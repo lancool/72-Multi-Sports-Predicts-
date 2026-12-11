@@ -8,38 +8,32 @@ button; fixture and odds requests happen only while handling that update.
 
 1. Clone this repository into your PythonAnywhere home directory and install
    `requirements.txt` in the virtualenv configured for your web app.
-2. Create or use a PythonAnywhere web app, then set its WSGI file to import
-   `webhook_app:app`. Before importing the app, add the project directory to
-   `sys.path` and set these environment variables in the private WSGI config:
+2. Copy `.env.example` to `.env` in the project directory, replace the
+   placeholders, and add your Telegram token, Odds API key, webhook secret,
+   webhook URL, and persistent file paths. Generate a secret with
+   `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Keep `.env`
+   private; it is excluded from Git.
+3. Create or use a PythonAnywhere web app, then set its WSGI file to import
+   `webhook_app:app`. Add the project directory to `sys.path` before importing:
 
    ```python
-   import os
    import sys
 
    project_home = "/home/<username>/72-Multi-Sports-Predicts-"
    if project_home not in sys.path:
        sys.path.insert(0, project_home)
 
-   os.environ["TELEGRAM_TOKEN"] = "<bot token>"
-   os.environ["ODDS_API_KEY"] = "<The Odds API key>"
-   os.environ["ODDS_API_REGIONS"] = "eu"
-   os.environ["TELEGRAM_WEBHOOK_SECRET"] = "<random letters, digits, _ or ->"
-   os.environ["BOT_PERSISTENCE_FILE"] = "/home/<username>/bot_user_data.pickle"
-   os.environ["ODDS_CACHE_FILE"] = "/home/<username>/odds_cache.json"
-
    from webhook_app import app as application
    ```
 
-   Replace `<username>` and the secret values. Keep tokens and keys out of this
-   repository. The PythonAnywhere WSGI file is server-side configuration; do
-   not share screenshots containing its secrets.
-3. Reload the web app and confirm
+   Replace `<username>` in `.env` and the WSGI config with your PythonAnywhere
+   username. The app loads `.env` before reading bot settings.
+4. Reload the web app and confirm
    `https://<username>.pythonanywhere.com/health` returns `{"status":"ok"}`.
-4. Stop any old process polling with this Telegram token. From a PythonAnywhere
-   console in the project directory, run `python configure_webhook.py`. Enter
-   the same webhook secret used in the WSGI file and the URL
-   `https://<username>.pythonanywhere.com/telegram/webhook`.
-5. Test `/start` in Telegram. The endpoint checks Telegram's secret-token
+5. Stop any old process polling with this Telegram token. From a PythonAnywhere
+   console in the project directory, run `python configure_webhook.py`. It
+   reads the token, secret, and URL from `.env` and registers the webhook.
+6. Test `/start` in Telegram. The endpoint checks Telegram's secret-token
    header, and the user timezone and Odds API cache are stored under the paths
    configured above.
 
