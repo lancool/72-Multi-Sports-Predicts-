@@ -4,7 +4,7 @@ import logging
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 from filelock import FileLock, Timeout
 from flask import Flask, jsonify, request
 from telegram import Update
@@ -13,6 +13,7 @@ load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
 import bot
 
+ENV_FILE = Path(__file__).resolve().with_name(".env")
 WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
 PERSISTENCE_LOCK_FILE = Path(
     os.environ.get(
@@ -24,6 +25,12 @@ WEBHOOK_PATH = "/telegram/webhook"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
+
+
+def get_webhook_secret() -> str:
+    if WEBHOOK_SECRET:
+        return WEBHOOK_SECRET
+    return (dotenv_values(ENV_FILE).get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
 
 
 async def process_update_payload(payload: dict) -> None:
@@ -46,7 +53,8 @@ def health():
 
 @app.post(WEBHOOK_PATH)
 def telegram_webhook():
-    if not WEBHOOK_SECRET:
+    secret = get_webhook_secret()
+    if not secret:
         logging.error("TELEGRAM_WEBHOOK_SECRET is not configured.")
         return jsonify({"error": "Webhook is not configured."}), 503
 
@@ -54,7 +62,7 @@ def telegram_webhook():
         "X-Telegram-Bot-Api-Secret-Token",
         "",
     )
-    if not hmac.compare_digest(provided_secret, WEBHOOK_SECRET):
+    if not hmac.compare_digest(provided_secret, secret):
         return jsonify({"error": "Unauthorized."}), 403
 
     payload = request.get_json(silent=True)

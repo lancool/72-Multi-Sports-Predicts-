@@ -10,7 +10,3 @@ services:
         sync: false
       - key: ODDS_API_KEY
         sync: false
-      - key: TELEGRAM_WEBHOOK_SECRET
-        sync: false
-      - key: ODDS_API_REGIONS
-        value: eu

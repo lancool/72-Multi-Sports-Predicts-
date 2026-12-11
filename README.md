@@ -8,10 +8,9 @@ button; fixture and odds requests happen only while handling that update.
 
 1. Clone this repository into your PythonAnywhere home directory and install
    `requirements.txt` in the virtualenv configured for your web app.
-2. Copy `.env.example` to `.env` in the project directory, replace the
-   placeholders, and add your Telegram token, Odds API key, webhook secret,
-   webhook URL, and persistent file paths. Generate a secret with
-   `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Keep `.env`
+2. Copy `.env.example` to `.env` in the project directory and set
+   `TELEGRAM_TOKEN` and `ODDS_API_KEY`. The webhook setup generates and saves
+   its own secret; you do not need to configure it manually. Keep `.env`
    private; it is excluded from Git.
 3. Create or use a PythonAnywhere web app, then set its WSGI file to import
    `webhook_app:app`. Add the project directory to `sys.path` before importing:
@@ -26,16 +25,19 @@ button; fixture and odds requests happen only while handling that update.
    from webhook_app import app as application
    ```
 
-   Replace `<username>` in `.env` and the WSGI config with your PythonAnywhere
-   username. The app loads `.env` before reading bot settings.
+   Replace `<username>` in the WSGI config with your PythonAnywhere username.
+   The app loads `.env` before reading bot settings.
 4. Reload the web app and confirm
    `https://<username>.pythonanywhere.com/health` returns `{"status":"ok"}`.
 5. Stop any old process polling with this Telegram token. From a PythonAnywhere
-   console in the project directory, run `python configure_webhook.py`. It
-   reads the token, secret, and URL from `.env` and registers the webhook.
-6. Test `/start` in Telegram. The endpoint checks Telegram's secret-token
-   header, and the user timezone and Odds API cache are stored under the paths
-   configured above.
+   console in the project directory, run `python configure_webhook.py`. Enter
+   the public HTTPS webhook URL when prompted. The script registers the webhook
+   and generates a secret in `.env` automatically; the endpoint reads it
+   without requiring another reload.
+6. Test `/start` in Telegram. The endpoint verifies Telegram's secret-token
+   header. Odds region defaults to `eu`; user data and the Odds API cache use
+   `bot_user_data.pickle` and `odds_cache.json` in the app's working directory
+   unless you configure different paths.
 
 The webhook setup script registers the bot command menu. Run it again if you
 change the webhook URL. Telegram permits one update-delivery method per bot:
@@ -49,8 +51,9 @@ remove the need for those outbound API calls.
 ## Render setup
 
 The Render Blueprint now runs the same WSGI app as a free web service. Configure
-`TELEGRAM_TOKEN`, `ODDS_API_KEY`, and `TELEGRAM_WEBHOOK_SECRET`, deploy, then run
-`configure_webhook.py` with the service URL ending in `/telegram/webhook`.
-Free Render instances can sleep, so the first webhook after inactivity may be
-delayed. Their filesystem is ephemeral; use a persistent host path for the
-pickle and JSON files if preferences and cache must survive restarts.
+`TELEGRAM_TOKEN` and `ODDS_API_KEY`, deploy, then run `configure_webhook.py` and
+enter the service URL ending in `/telegram/webhook` when prompted. The setup
+script generates the webhook secret automatically. Free Render instances can
+sleep, so the first webhook after inactivity may be delayed. Their filesystem
+is ephemeral; rerun webhook setup after a redeploy, and use persistent storage
+if preferences and cache must survive restarts.
