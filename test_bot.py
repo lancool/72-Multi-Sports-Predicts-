@@ -4,12 +4,110 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import bot
+import webhook_app
 
 
 class BotBehaviorTests(unittest.TestCase):
+    def test_application_is_configured_without_a_polling_updater(self):
+        with tempfile.TemporaryDirectory() as temp_dir, patch.object(
+            bot,
+            "TELEGRAM_TOKEN",
+            "test-token",
+        ), patch.object(
+            bot,
+            "BOT_PERSISTENCE_FILE",
+            Path(temp_dir) / "user_data.pickle",
+        ):
+            application = bot.build_application()
+        self.assertIsNone(application.updater)
+
+    def test_webhook_rejects_missing_or_incorrect_secret(self):
+        client = webhook_app.app.test_client()
+        with patch.object(webhook_app, "WEBHOOK_SECRET", "expected-secret"):
+            missing = client.post(
+                webhook_app.WEBHOOK_PATH,
+                json={"update_id": 1},
+            )
+            incorrect = client.post(
+                webhook_app.WEBHOOK_PATH,
+                json={"update_id": 1},
+                headers={"X-Telegram-Bot-Api-Secret-Token": "wrong-secret"},
+            )
+        self.assertEqual(missing.status_code, 403)
+        self.assertEqual(incorrect.status_code, 403)
+
+    def test_webhook_initializes_processes_and_shuts_down_application(self):
+        application = Mock()
+        application.bot = Mock()
+        application.initialize = AsyncMock()
+        application.process_update = AsyncMock()
+        application.shutdown = AsyncMock()
+        with patch(
+            "webhook_app.bot.build_application",
+            return_value=application,
+        ):
+            asyncio.run(
+                webhook_app.process_update_payload({"update_id": 42})
+            )
+        application.initialize.assert_awaited_once()
+        self.assertEqual(
+            application.process_update.call_args.args[0].update_id,
+            42,
+        )
+        application.shutdown.assert_awaited_once()
+
+    def test_webhook_processes_valid_update_and_health_check(self):
+        client = webhook_app.app.test_client()
+        with tempfile.TemporaryDirectory() as temp_dir, patch.object(
+            webhook_app,
+            "WEBHOOK_SECRET",
+            "expected-secret",
+        ), patch.object(
+            webhook_app,
+            "PERSISTENCE_LOCK_FILE",
+            Path(temp_dir) / "webhook.lock",
+        ), patch.object(
+            webhook_app,
+            "process_update_payload",
+            new_callable=AsyncMock,
+        ) as process_update:
+            response = client.post(
+                webhook_app.WEBHOOK_PATH,
+                json={"update_id": 1},
+                headers={
+                    "X-Telegram-Bot-Api-Secret-Token": "expected-secret",
+                },
+            )
+            health = client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        process_update.assert_awaited_once_with({"update_id": 1})
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.json, {"status": "ok"})
+
+    def test_manual_prediction_uses_selected_timezone(self):
+        message = Mock()
+        message.edit_text = AsyncMock()
+        update = Mock()
+        update.message.reply_text = AsyncMock(return_value=message)
+        event = {"id": "event-123"}
+        with patch("bot.find_event_for_match", return_value=event), patch(
+            "bot.analyze_event",
+            return_value="prediction",
+        ) as analyze:
+            asyncio.run(
+                bot.run_manual_prediction(
+                    update,
+                    "football",
+                    "Arsenal vs Chelsea",
+                    "Europe/Amsterdam",
+                )
+            )
+        self.assertEqual(analyze.call_args.args[2], "Europe/Amsterdam")
+        message.edit_text.assert_awaited_once()
+
     def test_team_names_are_normalized_and_matched_exactly(self):
         self.assertEqual(bot.normalize_team_name("  Maple_Leafs  "), "maple leafs")
         event = {"home_team": "Maple Leafs", "away_team": "Boston Bruins"}

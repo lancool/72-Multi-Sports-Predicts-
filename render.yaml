@@ -1,21 +1,16 @@
 services:
-  - type: worker
+  - type: web
     name: multi-sport-predictor-bot
     runtime: python
+    plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: python bot.py
+    startCommand: gunicorn webhook_app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
     envVars:
       - key: TELEGRAM_TOKEN
         sync: false
       - key: ODDS_API_KEY
         sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
       - key: ODDS_API_REGIONS
         value: eu
-      - key: BOT_PERSISTENCE_FILE
-        value: /var/data/bot_user_data.pickle
-      - key: ODDS_CACHE_FILE
-        value: /var/data/odds_cache.json
-    disk:
-      name: multi-sports-predictor-data
-      mountPath: /var/data
-      sizeGB: 1

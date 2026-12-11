@@ -1,3 +1,5 @@
 odds_cache.json
 odds_cache.json.*.tmp
+bot_user_data.pickle
+bot_user_data.pickle.*
 __pycache__/

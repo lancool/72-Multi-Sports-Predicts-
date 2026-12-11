@@ -1,0 +1,61 @@
+import asyncio
+import getpass
+import re
+from urllib.parse import urlparse
+
+from telegram import Bot
+
+from bot import BOT_COMMANDS
+from webhook_app import WEBHOOK_PATH
+
+
+def get_webhook_url() -> str:
+    url = input(
+        "Public HTTPS webhook URL "
+        f"(must end with {WEBHOOK_PATH}): "
+    ).strip()
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise SystemExit("Webhook URL must be a valid public HTTPS URL.")
+    if parsed.path.rstrip("/") != WEBHOOK_PATH:
+        raise SystemExit(f"Webhook URL path must be {WEBHOOK_PATH}.")
+    if parsed.query or parsed.fragment:
+        raise SystemExit("Webhook URL must not include a query or fragment.")
+    return url
+
+
+async def configure_webhook(token: str, url: str, secret: str) -> None:
+    telegram_bot = Bot(token=token)
+    await telegram_bot.initialize()
+    try:
+        configured = await telegram_bot.set_webhook(
+            url=url,
+            secret_token=secret,
+            allowed_updates=["message", "callback_query"],
+        )
+        if not configured:
+            raise RuntimeError("Telegram did not confirm the webhook configuration.")
+        await telegram_bot.set_my_commands(BOT_COMMANDS)
+    finally:
+        await telegram_bot.shutdown()
+
+
+def main() -> None:
+    token = getpass.getpass("Telegram bot token: ").strip()
+    if not token:
+        raise SystemExit("A Telegram bot token is required.")
+
+    url = get_webhook_url()
+    secret = getpass.getpass(
+        "Webhook secret (generate a random value of 1-256 letters, digits, _ or -): "
+    ).strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", secret):
+        raise SystemExit("Webhook secret contains unsupported characters or length.")
+
+    asyncio.run(configure_webhook(token, url, secret))
+    print("Telegram webhook configured and bot commands registered.")
+    print("Set TELEGRAM_WEBHOOK_SECRET in your WSGI environment to the same secret.")
+
+
+if __name__ == "__main__":
+    main()

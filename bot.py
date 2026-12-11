@@ -671,7 +671,12 @@ async def predict_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup=sport_action_keyboard(sport),
         )
         return
-    await run_manual_prediction(update, sport, text)
+    await run_manual_prediction(
+        update,
+        sport,
+        text,
+        context.user_data.get("timezone", "UTC"),
+    )
 
 
 async def text_matchup_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -693,10 +698,16 @@ async def text_matchup_handler(update: Update, context: ContextTypes.DEFAULT_TYP
         update,
         context.user_data.get("sport", "football"),
         text,
+        context.user_data.get("timezone", "UTC"),
     )
 
 
-async def run_manual_prediction(update: Update, sport: str, query_text: str):
+async def run_manual_prediction(
+    update: Update,
+    sport: str,
+    query_text: str,
+    timezone_name: str,
+):
     team1, team2 = [part.strip() for part in query_text.split(" vs ", 1)]
     if not team1 or not team2:
         await update.message.reply_text("Please provide both team names.")
@@ -714,7 +725,7 @@ async def run_manual_prediction(update: Update, sport: str, query_text: str):
                 analyze_event,
                 event,
                 sport,
-                context.user_data.get("timezone", "UTC"),
+                timezone_name,
             )
     except SportsDataError as exc:
         report = str(exc)
@@ -926,48 +937,37 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_text(report, reply_markup=nav)
 
 
-async def post_init(application: Application):
-    await application.bot.set_my_commands([
-        BotCommand("start", "Welcome screen and sport menu"),
-        BotCommand("predict", "Predict a specific matchup"),
-        BotCommand("changetimezone", "Change your display timezone"),
-        BotCommand("about", "About this bot"),
-        BotCommand("commands", "List available commands"),
-    ])
+BOT_COMMANDS = (
+    BotCommand("start", "Welcome screen and sport menu"),
+    BotCommand("predict", "Predict a specific matchup"),
+    BotCommand("changetimezone", "Change your display timezone"),
+    BotCommand("about", "About this bot"),
+    BotCommand("commands", "List available commands"),
+)
 
 
-if __name__ == "__main__":
-    missing = [
-        name for name, value in (
-            ("TELEGRAM_TOKEN", TELEGRAM_TOKEN),
-            ("ODDS_API_KEY", ODDS_API_KEY),
-        )
-        if not value
-    ]
-    if missing:
-        raise SystemExit(
-            "Missing required environment variable(s): " + ", ".join(missing)
-        )
-
-    asyncio.set_event_loop(asyncio.new_event_loop())
+def build_application() -> Application:
+    if not TELEGRAM_TOKEN:
+        raise RuntimeError("TELEGRAM_TOKEN is missing from the service environment.")
     BOT_PERSISTENCE_FILE.parent.mkdir(parents=True, exist_ok=True)
     persistence = PicklePersistence(
         filepath=BOT_PERSISTENCE_FILE,
         update_interval=5,
     )
-    app = (
+    application = (
         Application.builder()
         .token(TELEGRAM_TOKEN)
+        .updater(None)
         .persistence(persistence)
-        .post_init(post_init)
         .build()
     )
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("changetimezone", change_timezone_command))
-    app.add_handler(CommandHandler("about", about_command))
-    app.add_handler(CommandHandler("commands", commands_command))
-    app.add_handler(CommandHandler("predict", predict_command))
-    app.add_handler(CallbackQueryHandler(button_router))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_matchup_handler))
-    logging.info("Multi-Sport Predictor bot is starting.")
-    app.run_polling()
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("changetimezone", change_timezone_command))
+    application.add_handler(CommandHandler("about", about_command))
+    application.add_handler(CommandHandler("commands", commands_command))
+    application.add_handler(CommandHandler("predict", predict_command))
+    application.add_handler(CallbackQueryHandler(button_router))
+    application.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, text_matchup_handler)
+    )
+    return application
