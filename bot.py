@@ -1,10 +1,12 @@
 import asyncio
+import json
 import logging
 import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import requests
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -25,6 +27,7 @@ ODDS_API_KEY = (
 ).strip()
 ODDS_API_BASE = "https://api.the-odds-api.com/v4"
 ODDS_API_REGIONS = os.environ.get("ODDS_API_REGIONS", "us").strip()
+ODDS_CACHE_FILE = Path(os.environ.get("ODDS_CACHE_FILE", "odds_cache.json"))
 
 SPORT_PREFIXES = {
     "football": ("soccer_",),
@@ -43,7 +46,8 @@ SPORTS_META = {
 FIXTURES_PER_PAGE = 10
 UPCOMING_DAYS_AHEAD = 3
 SPORT_CACHE_SECONDS = 6 * 60 * 60
-EVENT_CACHE_SECONDS = 3 * 60
+EVENT_CACHE_SECONDS = 15 * 60
+ODDS_CACHE_SECONDS = 30 * 60
 
 WELCOME_TEXT = (
     "Welcome to Multi-Sport Match Predictor\n"
@@ -84,9 +88,70 @@ class SportsDataError(Exception):
     """A safe, user-displayable provider/API error."""
 
 
+def _read_cache_file() -> dict:
+    try:
+        with ODDS_CACHE_FILE.open(encoding="utf-8") as cache_file:
+            data = json.load(cache_file)
+        if isinstance(data, dict) and data.get("version") == 1:
+            return data
+    except FileNotFoundError:
+        pass
+    except (OSError, json.JSONDecodeError):
+        logging.warning("The Odds API JSON cache could not be read; starting empty.")
+    return {"version": 1, "sports": {}, "events": {}, "odds": {}}
+
+
+def _get_cache_data() -> dict:
+    global _cache_data
+    if _cache_data is None:
+        _cache_data = _read_cache_file()
+    return _cache_data
+
+
+def _write_cache_file() -> None:
+    try:
+        cache = _get_cache_data()
+        now = time.time()
+        for category, entries in cache.items():
+            if not isinstance(entries, dict):
+                continue
+            cache[category] = {
+                key: value
+                for key, value in entries.items()
+                if not isinstance(value, dict) or value.get("expires_at", 0) > now
+            }
+        ODDS_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = ODDS_CACHE_FILE.with_name(
+            f"{ODDS_CACHE_FILE.name}.{threading.get_ident()}.tmp"
+        )
+        with temporary_path.open("w", encoding="utf-8") as cache_file:
+            json.dump(cache, cache_file, separators=(",", ":"))
+        os.replace(temporary_path, ODDS_CACHE_FILE)
+    except OSError:
+        logging.warning("The Odds API JSON cache could not be written.")
+
+
+def cache_get(category: str, key: str):
+    with _cache_lock:
+        entry = _get_cache_data().setdefault(category, {}).get(key)
+        if not isinstance(entry, dict):
+            return None
+        if entry.get("expires_at", 0) <= time.time():
+            return None
+        return entry.get("value")
+
+
+def cache_set(category: str, key: str, value, ttl_seconds: int) -> None:
+    with _cache_lock:
+        _get_cache_data().setdefault(category, {})[key] = {
+            "expires_at": time.time() + ttl_seconds,
+            "value": value,
+        }
+        _write_cache_file()
+
+
 _cache_lock = threading.Lock()
-_sports_cache: tuple[float, list[dict]] | None = None
-_events_cache: dict[str, tuple[float, list[dict]]] = {}
+_cache_data: dict | None = None
 
 
 def clamp_prob(value: float, low: float = 1.0, high: float = 96.0) -> float:
@@ -136,6 +201,15 @@ def odds_api_get(path: str, params: dict | None = None):
         raise SportsDataError(
             f"The Odds API request failed (HTTP {response.status_code}){details}"
         )
+    headers = getattr(response, "headers", {})
+    remaining = headers.get("x-requests-remaining")
+    used = headers.get("x-requests-used")
+    if remaining is not None or used is not None:
+        logging.info(
+            "The Odds API quota: %s remaining, %s used.",
+            remaining if remaining is not None else "unknown",
+            used if used is not None else "unknown",
+        )
     try:
         return response.json()
     except ValueError:
@@ -143,12 +217,9 @@ def odds_api_get(path: str, params: dict | None = None):
 
 
 def get_active_sports() -> list[dict]:
-    global _sports_cache
-    now = time.monotonic()
-    with _cache_lock:
-        if _sports_cache and _sports_cache[0] > now:
-            return _sports_cache[1]
-
+    cached = cache_get("sports", "active")
+    if cached is not None:
+        return cached
     data = odds_api_get("/sports")
     if not isinstance(data, list):
         raise SportsDataError("The Odds API returned an unexpected sports list.")
@@ -156,8 +227,7 @@ def get_active_sports() -> list[dict]:
         item for item in data
         if isinstance(item, dict) and item.get("active") and item.get("key")
     ]
-    with _cache_lock:
-        _sports_cache = (now + SPORT_CACHE_SECONDS, sports)
+    cache_set("sports", "active", sports, SPORT_CACHE_SECONDS)
     return sports
 
 
@@ -174,11 +244,9 @@ def sport_keys(sport: str) -> list[str]:
 
 
 def fetch_events_for_key(key: str) -> list[dict]:
-    now = time.monotonic()
-    with _cache_lock:
-        cached = _events_cache.get(key)
-        if cached and cached[0] > now:
-            return cached[1]
+    cached = cache_get("events", key)
+    if cached is not None:
+        return cached
 
     now_utc = datetime.now(timezone.utc)
     window_end = now_utc + timedelta(days=UPCOMING_DAYS_AHEAD)
@@ -200,8 +268,7 @@ def fetch_events_for_key(key: str) -> list[dict]:
         and event.get("away_team")
         and event.get("commence_time")
     ]
-    with _cache_lock:
-        _events_cache[key] = (now + EVENT_CACHE_SECONDS, events)
+    cache_set("events", key, events, EVENT_CACHE_SECONDS)
     return events
 
 
@@ -262,7 +329,11 @@ def upcoming_events(sport: str, days_ahead: int = UPCOMING_DAYS_AHEAD) -> list[d
     ]
 
 
-def event_odds(sport_key: str, event_id: str):
+def event_odds(sport_key: str, event_id: str, commence_time: str | None = None):
+    cache_key = f"{sport_key}:{event_id}:{ODDS_API_REGIONS or 'us'}:h2h"
+    cached = cache_get("odds", cache_key)
+    if cached is not None:
+        return cached
     result = odds_api_get(
         f"/sports/{sport_key}/events/{event_id}/odds",
         {
@@ -273,8 +344,15 @@ def event_odds(sport_key: str, event_id: str):
         },
     )
     if isinstance(result, list):
-        return result[0] if result else {}
-    return result if isinstance(result, dict) else {}
+        odds = result[0] if result else {}
+    else:
+        odds = result if isinstance(result, dict) else {}
+    ttl = ODDS_CACHE_SECONDS
+    if commence_time:
+        seconds_to_start = (parse_event_time(commence_time) - datetime.now(timezone.utc)).total_seconds()
+        ttl = max(1, min(ttl, int(seconds_to_start))) if seconds_to_start > 0 else 60
+    cache_set("odds", cache_key, odds, ttl)
+    return odds
 
 
 def event_probabilities(event: dict, odds_data: dict) -> dict[str, float]:
@@ -319,7 +397,11 @@ def event_probabilities(event: dict, odds_data: dict) -> dict[str, float]:
 
 
 def analyze_event(event: dict, sport: str) -> str:
-    odds_data = event_odds(event["sport_key"], event["id"])
+    odds_data = event_odds(
+        event["sport_key"],
+        event["id"],
+        event["commence_time"],
+    )
     probabilities = event_probabilities(event, odds_data)
     home, away = event["home_team"], event["away_team"]
     commence = parse_event_time(event["commence_time"])

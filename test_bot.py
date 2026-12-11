@@ -1,4 +1,8 @@
+import json
+import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import bot
@@ -58,6 +62,7 @@ class BotBehaviorTests(unittest.TestCase):
     def test_api_requests_use_odds_key_query_parameter(self):
         response = Mock()
         response.ok = True
+        response.headers = {}
         response.json.return_value = [{"key": "soccer_epl"}]
         with patch("bot.ODDS_API_KEY", "sample-key"), patch(
             "bot.requests.get",
@@ -80,6 +85,39 @@ class BotBehaviorTests(unittest.TestCase):
             report = bot.analyze_event(event, "football")
         self.assertIn("Head-to-head odds are unavailable", report)
         self.assertIn("No probability or pick", report)
+
+    def test_events_and_odds_are_cached_in_json_across_cache_reload(self):
+        event = {
+            "id": "event-123",
+            "sport_key": "soccer_epl",
+            "sport_title": "English Premier League",
+            "commence_time": (
+                datetime.now(timezone.utc) + timedelta(days=1)
+            ).isoformat().replace("+00:00", "Z"),
+            "home_team": "Arsenal",
+            "away_team": "Chelsea",
+        }
+        odds = {"bookmakers": []}
+        previous_cache = bot._cache_data
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                cache_path = Path(temp_dir) / "odds_cache.json"
+                with patch.object(bot, "ODDS_CACHE_FILE", cache_path), patch.object(
+                    bot, "ODDS_API_REGIONS", "us"
+                ), patch("bot.odds_api_get", side_effect=[[event], odds]) as request:
+                    bot._cache_data = None
+                    self.assertEqual(bot.fetch_events_for_key("soccer_epl"), [event])
+                    self.assertEqual(bot.event_odds("soccer_epl", event["id"], event["commence_time"]), odds)
+                    bot._cache_data = None
+                    self.assertEqual(bot.fetch_events_for_key("soccer_epl"), [event])
+                    self.assertEqual(bot.event_odds("soccer_epl", event["id"], event["commence_time"]), odds)
+                    self.assertEqual(request.call_count, 2)
+                    with cache_path.open(encoding="utf-8") as cache_file:
+                        persisted = json.load(cache_file)
+                    self.assertIn("soccer_epl", persisted["events"])
+                    self.assertIn("soccer_epl:event-123:us:h2h", persisted["odds"])
+        finally:
+            bot._cache_data = previous_cache
 
     def test_events_are_filtered_to_requested_utc_date(self):
         events = [
