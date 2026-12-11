@@ -1116,6 +1116,7 @@ if __name__ == "__main__":
             "Missing required environment variable(s): " + ", ".join(missing)
         )
 
+    asyncio.set_event_loop(asyncio.new_event_loop())
     app = Application.builder().token(TELEGRAM_TOKEN).post_init(post_init).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("about", about_command))
