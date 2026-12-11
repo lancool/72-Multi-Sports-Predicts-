@@ -11,6 +11,19 @@ import webhook_app
 
 
 class WebhookSecretTests(unittest.TestCase):
+    def test_pythonanywhere_webhook_url_uses_account_home_name(self):
+        with patch(
+            "configure_webhook.Path.home",
+            return_value=Path("/home/test-user"),
+        ), patch("builtins.input", return_value="") as prompt:
+            url = configure_webhook.get_webhook_url()
+
+        self.assertEqual(
+            url,
+            "https://test-user.pythonanywhere.com/telegram/webhook",
+        )
+        prompt.assert_called_once()
+
     def test_missing_secret_is_generated_and_saved_to_env(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             env_file = Path(temp_dir) / ".env"

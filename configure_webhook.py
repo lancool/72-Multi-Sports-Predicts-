@@ -19,10 +19,17 @@ from webhook_app import WEBHOOK_PATH
 def get_webhook_url() -> str:
     url = os.environ.get("TELEGRAM_WEBHOOK_URL", "").strip()
     if not url:
-        url = input(
-            "Public HTTPS webhook URL "
-            f"(must end with {WEBHOOK_PATH}): "
-        ).strip()
+        home = Path.home()
+        default_url = (
+            f"https://{home.name}.pythonanywhere.com{WEBHOOK_PATH}"
+            if home.parent == Path("/home")
+            else ""
+        )
+        prompt = "Public HTTPS webhook URL"
+        if default_url:
+            prompt += f" [{default_url}]"
+        url = input(f"{prompt} (must end with {WEBHOOK_PATH}): ").strip()
+        url = url or default_url
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.netloc:
         raise SystemExit("Webhook URL must be a valid public HTTPS URL.")

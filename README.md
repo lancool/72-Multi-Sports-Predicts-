@@ -16,24 +16,27 @@ button; fixture and odds requests happen only while handling that update.
    `webhook_app:app`. Add the project directory to `sys.path` before importing:
 
    ```python
+   from pathlib import Path
    import sys
 
-   project_home = "/home/<username>/72-Multi-Sports-Predicts-"
+   project_home = str(Path.home() / "72-Multi-Sports-Predicts-")
    if project_home not in sys.path:
        sys.path.insert(0, project_home)
 
    from webhook_app import app as application
    ```
 
-   Replace `<username>` in the WSGI config with your PythonAnywhere username.
-   The app loads `.env` before reading bot settings.
+   The project path is based on the account's home directory, so no username
+   replacement is needed. The app loads `.env` before reading bot settings.
 4. Reload the web app and confirm
-   `https://<username>.pythonanywhere.com/health` returns `{"status":"ok"}`.
+   the app's `/health` URL returns `{"status":"ok"}`.
 5. Stop any old process polling with this Telegram token. From a PythonAnywhere
    console in the project directory, run `python configure_webhook.py`. Enter
-   the public HTTPS webhook URL when prompted. The script registers the webhook
-   and generates a secret in `.env` automatically; the endpoint reads it
-   without requiring another reload.
+   the public HTTPS webhook URL when prompted; the script suggests the standard
+   PythonAnywhere URL using the account home directory. Accept it if it matches
+   your app's URL, or enter your app's actual URL. The script registers the
+   webhook and generates a secret in `.env` automatically; the endpoint reads
+   it without requiring another reload.
 6. Test `/start` in Telegram. The endpoint verifies Telegram's secret-token
    header. Odds region defaults to `eu`; user data and the Odds API cache use
    `bot_user_data.pickle` and `odds_cache.json` in the app's working directory
