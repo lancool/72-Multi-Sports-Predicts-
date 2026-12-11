@@ -128,6 +128,17 @@ class BotBehaviorTests(unittest.TestCase):
             result = bot.events_for_date("football", "2026-12-11")
         self.assertEqual(result, [events[0]])
 
+    def test_all_league_errors_are_returned_instead_of_hidden(self):
+        with patch("bot.sport_keys", return_value=["soccer_epl"]), patch(
+            "bot.fetch_events_for_key",
+            side_effect=bot.SportsDataError("HTTP 401: Invalid API key"),
+        ):
+            with self.assertRaisesRegex(
+                bot.SportsDataError,
+                "soccer_epl returned: HTTP 401: Invalid API key",
+            ):
+                bot.fetch_events("football")
+
     def test_about_explains_provider_coverage(self):
         self.assertIn("The Odds API", bot.ABOUT_TEXT)
         self.assertIn("coverage", bot.ABOUT_TEXT.lower())

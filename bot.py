@@ -281,24 +281,33 @@ def fetch_events(sport: str) -> list[dict]:
         )
 
     events: dict[str, dict] = {}
-    errors = 0
+    errors: list[tuple[str, str]] = []
     with ThreadPoolExecutor(max_workers=8) as executor:
         futures = {executor.submit(fetch_events_for_key, key): key for key in keys}
         for future in as_completed(futures):
             try:
                 for event in future.result():
                     events[event["id"]] = event
-            except SportsDataError:
-                errors += 1
+            except SportsDataError as exc:
+                errors.append((futures[future], str(exc)))
                 logging.warning(
-                    "Could not load events for provider league %s.",
+                    "Could not load events for provider league %s: %s",
                     futures[future],
+                    exc,
                 )
 
-    if errors == len(keys):
+    if errors and not events:
+        first_key, first_error = errors[0]
         raise SportsDataError(
             f"Could not load {SPORTS_META[sport][0]} events from The Odds API. "
-            "Check the API key, account limits, and service logs."
+            f"League {first_key} returned: {first_error}"
+        )
+    if errors:
+        logging.warning(
+            "%s of %s %s leagues failed; returning available events.",
+            len(errors),
+            len(keys),
+            SPORTS_META[sport][0].lower(),
         )
     return sorted(events.values(), key=lambda event: parse_event_time(event["commence_time"]))
 
