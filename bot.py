@@ -530,6 +530,17 @@ def goal_total_probabilities(odds_data: dict) -> dict[float, dict[str, float]]:
     }
 
 
+def utc_offset_label(value: datetime) -> str:
+    offset = value.utcoffset()
+    if offset is None:
+        raise ValueError("Cannot format a UTC offset for a timezone-naive datetime.")
+    total_minutes = int(offset.total_seconds() / 60)
+    sign = "+" if total_minutes >= 0 else "-"
+    hours, minutes = divmod(abs(total_minutes), 60)
+    minute_suffix = f":{minutes:02d}" if minutes else ""
+    return f"UTC {sign} {hours}{minute_suffix}"
+
+
 def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     odds_data = event_odds(
         event["sport_key"],
@@ -545,7 +556,8 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     title = event.get("sport_title") or SPORTS_META[sport][0]
     lines = [
         f"{SPORT_ICONS[sport]} {home} vs {away}",
-        f"{title} | {commence.strftime('%Y-%m-%d %H:%M')} {tz_label} ({timezone_name})",
+        f"{title} | {commence.strftime('%Y-%m-%d %H:%M')} {tz_label} "
+        f"({timezone_name} {utc_offset_label(commence)})",
         REPORT_SEPARATOR,
     ]
     if not probabilities:

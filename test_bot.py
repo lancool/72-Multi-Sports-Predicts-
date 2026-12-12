@@ -518,12 +518,18 @@ class BotBehaviorTests(unittest.TestCase):
         }
         with patch("bot.event_odds", return_value={"bookmakers": []}):
             report = bot.analyze_event(event, "football", "Europe/Amsterdam")
-        self.assertIn("20:00 CET (Europe/Amsterdam)", report)
+        self.assertIn("20:00 CET (Europe/Amsterdam UTC + 1)", report)
         self.assertTrue(bot.event_button_label(
             event,
             "football",
             "Europe/Amsterdam",
         ).startswith("[12-11 20:00]"))
+        with patch("bot.event_odds", return_value={"bookmakers": []}):
+            harare_report = bot.analyze_event(event, "football", "Africa/Harare")
+        self.assertIn(
+            "21:00 CAT (Africa/Harare UTC + 2)",
+            harare_report,
+        )
 
     def test_timezone_selection_and_reset_preserve_user_preference(self):
         self.assertTrue(bot.valid_timezone_name("Europe/Amsterdam"))
