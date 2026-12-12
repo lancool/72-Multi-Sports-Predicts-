@@ -481,6 +481,32 @@ class BotBehaviorTests(unittest.TestCase):
             )
         self.assertEqual(result, events)
 
+    def test_fixture_reports_and_buttons_show_the_sport_icon(self):
+        events = {
+            "football": ("soccer_test", "⚽"),
+            "basketball": ("basketball_test", "🏀"),
+            "rugby": ("rugbyunion_test", "🏉"),
+            "volleyball": ("volleyball_test", "🏐"),
+            "hockey": ("icehockey_test", "🏑"),
+        }
+        for sport, (sport_key, icon) in events.items():
+            with self.subTest(sport=sport):
+                event = {
+                    "id": "event-123",
+                    "sport_key": sport_key,
+                    "sport_title": "Test League",
+                    "commence_time": "2026-12-11T19:00:00Z",
+                    "home_team": "Home Team",
+                    "away_team": "Away Team",
+                }
+                with patch("bot.event_odds", return_value={"bookmakers": []}):
+                    report = bot.analyze_event(event, sport)
+                button_label = bot.event_button_label(event, sport)
+
+                self.assertTrue(report.startswith(f"{icon} Home Team vs Away Team\n"))
+                self.assertIn(f"] {icon} Home Team vs Away Team", button_label)
+                self.assertLessEqual(len(button_label), 58)
+
     def test_kickoff_and_fixture_label_use_selected_timezone(self):
         event = {
             "id": "event-123",
@@ -492,9 +518,17 @@ class BotBehaviorTests(unittest.TestCase):
         }
         with patch("bot.event_odds", return_value={"bookmakers": []}):
             report = bot.analyze_event(event, "football", "Europe/Amsterdam")
-        self.assertIn("20:00 CET (Europe/Amsterdam)", report)
-        self.assertTrue(
-            bot.event_button_label(event, "Europe/Amsterdam").startswith("[12-11 20:00]")
+        self.assertIn("20:00 CET (Europe/Amsterdam UTC + 1)", report)
+        self.assertTrue(bot.event_button_label(
+            event,
+            "football",
+            "Europe/Amsterdam",
+        ).startswith("[12-11 20:00]"))
+        with patch("bot.event_odds", return_value={"bookmakers": []}):
+            harare_report = bot.analyze_event(event, "football", "Africa/Harare")
+        self.assertIn(
+            "21:00 CAT (Africa/Harare UTC + 2)",
+            harare_report,
         )
 
     def test_timezone_selection_and_reset_preserve_user_preference(self):
@@ -510,7 +544,13 @@ class BotBehaviorTests(unittest.TestCase):
         self.assertEqual(user_data["sport"], "football")
         self.assertNotIn("awaiting_predict", user_data)
         self.assertIn("/changetimezone", bot.COMMANDS_TEXT)
-        self.assertIn("Europe/Amsterdam", repr(bot.timezone_keyboard()))
+        timezone_buttons = repr(bot.timezone_keyboard())
+        self.assertIn("Europe/Amsterdam", timezone_buttons)
+        self.assertIn("Africa/Harare", timezone_buttons)
+        self.assertIn("Harare (CAT, UTC+2)", timezone_buttons)
+        self.assertIn("UTC (UTC+0)", timezone_buttons)
+        self.assertIn("New York (UTC-5/-4)", timezone_buttons)
+        self.assertTrue(bot.valid_timezone_name("Africa/Harare"))
 
     def test_timezone_preference_survives_persistence_reload(self):
         with tempfile.TemporaryDirectory() as temp_dir:

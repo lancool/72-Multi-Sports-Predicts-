@@ -52,15 +52,23 @@ SPORTS_META = {
     "rugby": ("Rugby", "Leinster vs Toulouse"),
     "hockey": ("Hockey", "Toronto Maple Leafs vs Boston Bruins"),
 }
+SPORT_ICONS = {
+    "football": "⚽",
+    "basketball": "🏀",
+    "rugby": "🏉",
+    "volleyball": "🏐",
+    "hockey": "🏑",
+}
 TIMEZONE_CHOICES = (
-    ("UTC", "UTC"),
-    ("Europe/London", "London"),
-    ("Europe/Amsterdam", "Central Europe"),
-    ("America/New_York", "New York"),
-    ("America/Los_Angeles", "Los Angeles"),
-    ("Asia/Kolkata", "India"),
-    ("Asia/Tokyo", "Tokyo"),
-    ("Australia/Sydney", "Sydney"),
+    ("UTC", "UTC (UTC+0)"),
+    ("Africa/Harare", "Harare (CAT, UTC+2)"),
+    ("Europe/London", "London (UTC+0/+1)"),
+    ("Europe/Amsterdam", "Central Europe (UTC+1/+2)"),
+    ("America/New_York", "New York (UTC-5/-4)"),
+    ("America/Los_Angeles", "Los Angeles (UTC-8/-7)"),
+    ("Asia/Kolkata", "India (UTC+5:30)"),
+    ("Asia/Tokyo", "Tokyo (UTC+9)"),
+    ("Australia/Sydney", "Sydney (UTC+10/+11)"),
 )
 FIXTURES_PER_PAGE = 10
 UPCOMING_DAYS_AHEAD = 3
@@ -522,6 +530,17 @@ def goal_total_probabilities(odds_data: dict) -> dict[float, dict[str, float]]:
     }
 
 
+def utc_offset_label(value: datetime) -> str:
+    offset = value.utcoffset()
+    if offset is None:
+        raise ValueError("Cannot format a UTC offset for a timezone-naive datetime.")
+    total_minutes = int(offset.total_seconds() / 60)
+    sign = "+" if total_minutes >= 0 else "-"
+    hours, minutes = divmod(abs(total_minutes), 60)
+    minute_suffix = f":{minutes:02d}" if minutes else ""
+    return f"UTC {sign} {hours}{minute_suffix}"
+
+
 def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     odds_data = event_odds(
         event["sport_key"],
@@ -536,8 +555,9 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     tz_label = commence.tzname() or timezone_name
     title = event.get("sport_title") or SPORTS_META[sport][0]
     lines = [
-        f"{home} vs {away}",
-        f"{title} | {commence.strftime('%Y-%m-%d %H:%M')} {tz_label} ({timezone_name})",
+        f"{SPORT_ICONS[sport]} {home} vs {away}",
+        f"{title} | {commence.strftime('%Y-%m-%d %H:%M')} {tz_label} "
+        f"({timezone_name} {utc_offset_label(commence)})",
         REPORT_SEPARATOR,
     ]
     if not probabilities:
@@ -632,12 +652,13 @@ def find_event_for_match(sport: str, team1: str, team2: str):
 
 def event_button_label(
     event: dict,
+    sport: str,
     timezone_name: str = "UTC",
 ) -> str:
     local_time = parse_event_time(event["commence_time"]).astimezone(
         get_timezone(timezone_name)
     )
-    prefix = f"[{local_time.strftime('%m-%d %H:%M')}] "
+    prefix = f"[{local_time.strftime('%m-%d %H:%M')}] {SPORT_ICONS[sport]} "
     teams = f"{event['home_team']} vs {event['away_team']}"
     available = max(1, 58 - len(prefix))
     if len(teams) > available:
@@ -885,7 +906,7 @@ async def show_events(
         event_map[event["id"]] = event
         keyboard.append([
             InlineKeyboardButton(
-                event_button_label(event, timezone_name),
+                event_button_label(event, sport, timezone_name),
                 callback_data=f"fix:{sport}:{event['id']}",
             )
         ])
