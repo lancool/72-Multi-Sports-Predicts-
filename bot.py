@@ -81,7 +81,8 @@ ABOUT_TEXT = (
     "About Multi-Sport Match Predictor\n"
     "--------------------\n"
     "Uses The Odds API for scheduled events and available head-to-head odds across supported leagues. "
-    "Competition availability depends on the provider's current coverage and your account.\n\n"
+    "Football reports also include odds-implied double-chance probabilities and available goal totals. "
+    "Competition and market availability depends on the provider's current coverage and your account.\n\n"
     "Fixture dates and kickoff times use your saved timezone. Set it on first use or change it with "
     "/changetimezone. The bookmaker region setting is separate.\n\n"
     "Odds-implied probabilities are estimates, not guarantees or betting advice."
@@ -396,7 +397,8 @@ def upcoming_events(
 
 
 def event_odds(sport_key: str, event_id: str, commence_time: str | None = None):
-    cache_key = f"{sport_key}:{event_id}:{ODDS_API_REGIONS}:h2h"
+    markets = "h2h,totals" if sport_key.startswith("soccer_") else "h2h"
+    cache_key = f"{sport_key}:{event_id}:{ODDS_API_REGIONS}:{markets}"
     cached = cache_get("odds", cache_key)
     if cached is not None:
         return cached
@@ -404,7 +406,7 @@ def event_odds(sport_key: str, event_id: str, commence_time: str | None = None):
         f"/sports/{sport_key}/events/{event_id}/odds",
         {
             "regions": ODDS_API_REGIONS,
-            "markets": "h2h",
+            "markets": markets,
             "oddsFormat": "decimal",
             "dateFormat": "iso",
         },
@@ -462,6 +464,43 @@ def event_probabilities(event: dict, odds_data: dict) -> dict[str, float]:
     }
 
 
+def goal_total_probabilities(odds_data: dict) -> dict[float, dict[str, float]]:
+    per_line: dict[float, list[dict[str, float]]] = {}
+    for bookmaker in odds_data.get("bookmakers", []):
+        bookmaker_lines: dict[float, dict[str, float]] = {}
+        for market in bookmaker.get("markets", []):
+            if market.get("key") != "totals":
+                continue
+            for outcome in market.get("outcomes", []):
+                try:
+                    point = float(outcome.get("point"))
+                    price = float(outcome.get("price", 0))
+                except (TypeError, ValueError):
+                    continue
+                side = str(outcome.get("name", "")).strip().lower()
+                if price <= 1 or side not in {"over", "under"}:
+                    continue
+                bookmaker_lines.setdefault(point, {})[side] = 1 / price
+            break
+
+        for point, implied in bookmaker_lines.items():
+            if "over" not in implied or "under" not in implied:
+                continue
+            total = implied["over"] + implied["under"]
+            per_line.setdefault(point, []).append({
+                side: probability / total
+                for side, probability in implied.items()
+            })
+
+    return {
+        point: {
+            side: sum(book[side] for book in books) / len(books)
+            for side in ("over", "under")
+        }
+        for point, books in sorted(per_line.items())
+    }
+
+
 def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     odds_data = event_odds(
         event["sport_key"],
@@ -483,25 +522,50 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     if not probabilities:
         lines.extend([
             f"Head-to-head odds are unavailable for the selected region ({ODDS_API_REGIONS}).",
-            "No probability or pick is reported without odds.",
+            "No match outcome pick is reported without head-to-head odds.",
         ])
-        return "\n".join(lines)
+    else:
+        lines.append("Odds-Implied Probabilities (average across available bookmakers):")
+        for outcome, label in (("home", home), ("draw", "Draw"), ("away", away)):
+            if outcome in probabilities:
+                lines.append(f"- {label}: {probabilities[outcome] * 100:.1f}%")
+        if "draw" in probabilities:
+            double_chances = (
+                ("1X", "Home or Draw", probabilities["home"] + probabilities["draw"]),
+                ("12", "Home or Away", probabilities["home"] + probabilities["away"]),
+                ("X2", "Draw or Away", probabilities["draw"] + probabilities["away"]),
+            )
+            lines.append("- Double chance (odds-implied):")
+            for code, label, probability in double_chances:
+                lines.append(f"  - {code} ({label}): {probability * 100:.1f}%")
+        elif sport == "football":
+            lines.append("- Double-chance probabilities unavailable (draw odds missing).")
 
-    lines.append("Odds-Implied Probabilities (average across available bookmakers):")
-    for outcome, label in (("home", home), ("draw", "Draw"), ("away", away)):
-        if outcome in probabilities:
-            lines.append(f"- {label}: {probabilities[outcome] * 100:.1f}%")
-    best_outcome = max(probabilities, key=probabilities.get)
-    best_name = {
-        "home": home,
-        "away": away,
-        "draw": "Draw",
-    }[best_outcome]
-    lines.extend([
-        "",
-        f"Most likely outcome by available odds: {best_name} "
-        f"({probabilities[best_outcome] * 100:.1f}%).",
-    ])
+        best_outcome = max(probabilities, key=probabilities.get)
+        best_name = {
+            "home": home,
+            "away": away,
+            "draw": "Draw",
+        }[best_outcome]
+        lines.extend([
+            "",
+            f"Most likely outcome by available odds: {best_name} "
+            f"({probabilities[best_outcome] * 100:.1f}%).",
+        ])
+
+    if sport == "football":
+        goal_totals = goal_total_probabilities(odds_data)
+        lines.append("")
+        lines.append("Goal totals (odds-implied, average across available bookmakers):")
+        if goal_totals:
+            for point, sides in goal_totals.items():
+                lines.append(
+                    f"- Over {point:g} goals: {sides['over'] * 100:.1f}%"
+                    f" | Under {point:g} goals: {sides['under'] * 100:.1f}%"
+                )
+        else:
+            lines.append("- Goal-total odds are unavailable for this match/region.")
+
     bookmakers = len(odds_data.get("bookmakers", []))
     lines.append(f"Bookmakers: {bookmakers} | Region(s): {ODDS_API_REGIONS}")
     return "\n".join(lines)

@@ -42,5 +42,12 @@ you configure different paths with environment variables.
 
 - Browse today's and upcoming fixtures in supported sports.
 - Request a matchup prediction with `/predict Team A vs Team B`.
+- Football reports include odds-implied double chances (1X, 12, X2) and available
+  over/under goal totals (such as 0.5, 1.5, and 2.5).
 - Set a preferred display timezone with `/changetimezone`.
 - Use `/about` and `/commands` for in-bot information.
+
+Double-chance probabilities are derived from the home/draw/away odds. Goal
+totals use The Odds API's available totals market; availability varies by
+match, region, and bookmaker, and requesting the additional market may use
+more API quota.
