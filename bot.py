@@ -10,7 +10,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
-from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from dotenv import load_dotenv
+from telegram import Bot, BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import InvalidToken, TelegramError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -20,6 +22,8 @@ from telegram.ext import (
     PicklePersistence,
     filters,
 )
+
+load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
 ODDS_API_KEY = (
@@ -948,7 +952,9 @@ BOT_COMMANDS = (
 
 def build_application() -> Application:
     if not TELEGRAM_TOKEN:
-        raise RuntimeError("TELEGRAM_TOKEN is missing from the service environment.")
+        raise RuntimeError("TELEGRAM_TOKEN is missing from .env.")
+    if not ODDS_API_KEY:
+        raise RuntimeError("ODDS_API_KEY is missing from .env.")
     BOT_PERSISTENCE_FILE.parent.mkdir(parents=True, exist_ok=True)
     persistence = PicklePersistence(
         filepath=BOT_PERSISTENCE_FILE,
@@ -957,7 +963,6 @@ def build_application() -> Application:
     application = (
         Application.builder()
         .token(TELEGRAM_TOKEN)
-        .updater(None)
         .persistence(persistence)
         .build()
     )
@@ -971,3 +976,45 @@ def build_application() -> Application:
         MessageHandler(filters.TEXT & ~filters.COMMAND, text_matchup_handler)
     )
     return application
+
+
+async def validate_telegram_token() -> None:
+    telegram_bot = Bot(token=TELEGRAM_TOKEN)
+    try:
+        await telegram_bot.initialize()
+    except InvalidToken as exc:
+        raise RuntimeError(
+            "TELEGRAM_TOKEN was rejected by Telegram; check the value in .env."
+        ) from exc
+    except TelegramError as exc:
+        raise RuntimeError(
+            "Could not verify TELEGRAM_TOKEN with Telegram."
+        ) from exc
+    else:
+        await telegram_bot.shutdown()
+
+
+def validate_credentials() -> None:
+    if not TELEGRAM_TOKEN:
+        raise RuntimeError("TELEGRAM_TOKEN is missing from .env.")
+    if not ODDS_API_KEY:
+        raise RuntimeError("ODDS_API_KEY is missing from .env.")
+
+    asyncio.run(validate_telegram_token())
+    try:
+        odds_api_get("/sports")
+    except SportsDataError as exc:
+        raise RuntimeError(f"Could not verify ODDS_API_KEY: {exc}") from exc
+
+
+def main() -> None:
+    try:
+        validate_credentials()
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from exc
+
+    build_application().run_polling()
+
+
+if __name__ == "__main__":
+    main()
