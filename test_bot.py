@@ -303,6 +303,25 @@ class BotBehaviorTests(unittest.TestCase):
         self.assertEqual(result, [{"key": "soccer_epl"}])
         self.assertEqual(request.call_args.kwargs["params"]["apiKey"], "sample-key")
 
+    def test_api_retries_rate_limited_requests_after_retry_after(self):
+        limited_response = Mock()
+        limited_response.status_code = 429
+        limited_response.headers = {"Retry-After": "0.5"}
+        response = Mock()
+        response.status_code = 200
+        response.ok = True
+        response.headers = {}
+        response.json.return_value = [{"key": "soccer_epl"}]
+        with patch("bot.ODDS_API_KEY", "sample-key"), patch(
+            "bot.requests.get",
+            side_effect=[limited_response, response],
+        ) as request, patch("bot.time.sleep") as sleep:
+            result = bot.odds_api_get("/sports")
+
+        self.assertEqual(result, [{"key": "soccer_epl"}])
+        self.assertEqual(request.call_count, 2)
+        sleep.assert_called_once_with(0.5)
+
     def test_api_error_includes_provider_message_but_redacts_key(self):
         response = Mock()
         response.ok = False

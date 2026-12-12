@@ -67,6 +67,7 @@ UPCOMING_DAYS_AHEAD = 3
 SPORT_CACHE_SECONDS = 6 * 60 * 60
 EVENT_CACHE_SECONDS = 15 * 60
 ODDS_CACHE_SECONDS = 30 * 60
+ODDS_API_MAX_RETRIES = 2
 
 WELCOME_TEXT = (
     "Welcome to Multi-Sport Match Predictor\n"
@@ -200,18 +201,34 @@ def odds_api_get(path: str, params: dict | None = None):
         raise SportsDataError("ODDS_API_KEY is missing from the service environment.")
     query = dict(params or {})
     query["apiKey"] = ODDS_API_KEY
-    try:
-        response = requests.get(
-            f"{ODDS_API_BASE}{path}",
-            params=query,
-            timeout=20,
+    for attempt in range(ODDS_API_MAX_RETRIES + 1):
+        try:
+            response = requests.get(
+                f"{ODDS_API_BASE}{path}",
+                params=query,
+                timeout=20,
+            )
+        except requests.RequestException as exc:
+            logging.error(
+                "The Odds API request failed (%s).",
+                type(exc).__name__,
+            )
+            raise SportsDataError(
+                "The sports data provider could not be reached."
+            ) from None
+        if response.status_code != 429 or attempt == ODDS_API_MAX_RETRIES:
+            break
+        try:
+            retry_after = float(response.headers.get("Retry-After", ""))
+            if retry_after <= 0:
+                raise ValueError
+        except (AttributeError, TypeError, ValueError):
+            retry_after = float(2 ** attempt)
+        logging.warning(
+            "The Odds API rate-limited a request; retrying in %.1f seconds.",
+            retry_after,
         )
-    except requests.RequestException as exc:
-        logging.error(
-            "The Odds API request failed (%s).",
-            type(exc).__name__,
-        )
-        raise SportsDataError("The sports data provider could not be reached.") from None
+        time.sleep(retry_after)
 
     if not response.ok:
         message = ""
@@ -315,7 +332,7 @@ def fetch_events(sport: str) -> list[dict]:
 
     events: dict[str, dict] = {}
     errors: list[tuple[str, str]] = []
-    with ThreadPoolExecutor(max_workers=8) as executor:
+    with ThreadPoolExecutor(max_workers=2) as executor:
         futures = {executor.submit(fetch_events_for_key, key): key for key in keys}
         for future in as_completed(futures):
             try:
