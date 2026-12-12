@@ -60,14 +60,15 @@ SPORT_ICONS = {
     "hockey": "🏑",
 }
 TIMEZONE_CHOICES = (
-    ("UTC", "UTC"),
-    ("Europe/London", "London"),
-    ("Europe/Amsterdam", "Central Europe"),
-    ("America/New_York", "New York"),
-    ("America/Los_Angeles", "Los Angeles"),
-    ("Asia/Kolkata", "India"),
-    ("Asia/Tokyo", "Tokyo"),
-    ("Australia/Sydney", "Sydney"),
+    ("UTC", "UTC (UTC+0)"),
+    ("Africa/Harare", "Harare (CAT, UTC+2)"),
+    ("Europe/London", "London (UTC+0/+1)"),
+    ("Europe/Amsterdam", "Central Europe (UTC+1/+2)"),
+    ("America/New_York", "New York (UTC-5/-4)"),
+    ("America/Los_Angeles", "Los Angeles (UTC-8/-7)"),
+    ("Asia/Kolkata", "India (UTC+5:30)"),
+    ("Asia/Tokyo", "Tokyo (UTC+9)"),
+    ("Australia/Sydney", "Sydney (UTC+10/+11)"),
 )
 FIXTURES_PER_PAGE = 10
 UPCOMING_DAYS_AHEAD = 3

@@ -538,7 +538,13 @@ class BotBehaviorTests(unittest.TestCase):
         self.assertEqual(user_data["sport"], "football")
         self.assertNotIn("awaiting_predict", user_data)
         self.assertIn("/changetimezone", bot.COMMANDS_TEXT)
-        self.assertIn("Europe/Amsterdam", repr(bot.timezone_keyboard()))
+        timezone_buttons = repr(bot.timezone_keyboard())
+        self.assertIn("Europe/Amsterdam", timezone_buttons)
+        self.assertIn("Africa/Harare", timezone_buttons)
+        self.assertIn("Harare (CAT, UTC+2)", timezone_buttons)
+        self.assertIn("UTC (UTC+0)", timezone_buttons)
+        self.assertIn("New York (UTC-5/-4)", timezone_buttons)
+        self.assertTrue(bot.valid_timezone_name("Africa/Harare"))
 
     def test_timezone_preference_survives_persistence_reload(self):
         with tempfile.TemporaryDirectory() as temp_dir:

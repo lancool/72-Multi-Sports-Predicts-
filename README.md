@@ -49,7 +49,9 @@ you configure different paths with environment variables.
   over/under goal totals at 0.5, 1.5, 2.5, and 3.5 only. These correspond to
   over 1+, 2+, 3+, and 4+ goals; under 0.5 means 0 goals, under 1.5 means 0-1,
   under 2.5 means 0-2, and under 3.5 means 0-3 goals.
-- Set a preferred display timezone with `/changetimezone`.
+- Set a preferred display timezone with `/changetimezone`. Button labels show
+  their UTC offsets; choose Harare (CAT, UTC+2) for Zimbabwe time. Offsets for
+  regions that observe daylight saving time show both seasonal offsets.
 - Use `/about` and `/commands` for in-bot information.
 
 Double-chance probabilities are derived from the home/draw/away odds. Goal
