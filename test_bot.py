@@ -89,10 +89,21 @@ class BotBehaviorTests(unittest.TestCase):
 
     def test_main_validates_credentials_before_starting_polling(self):
         application = Mock()
+        def validate_and_close_event_loop():
+            asyncio.run(asyncio.sleep(0))
+
+        def run_polling():
+            loop = asyncio.get_event_loop()
+            self.assertFalse(loop.is_closed())
+            loop.close()
+            asyncio.set_event_loop(None)
+
+        application.run_polling.side_effect = run_polling
         with patch("bot.validate_credentials") as validate, patch(
             "bot.build_application",
             return_value=application,
         ):
+            validate.side_effect = validate_and_close_event_loop
             bot.main()
 
         validate.assert_called_once_with()

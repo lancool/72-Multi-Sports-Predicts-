@@ -11,7 +11,7 @@ needs no public URL. Keep the process running to receive messages.
    ```sh
    python -m venv .venv
    source .venv/bin/activate
-   pip install -r requirements.txt
+   python -m pip install -r requirements.txt
    ```
 
 3. Copy `.env.example` to `.env` and set your credentials:
@@ -27,11 +27,12 @@ needs no public URL. Keep the process running to receive messages.
 4. Start the bot:
 
    ```sh
-   python bot.py
+   .venv/bin/python bot.py
    ```
 
 Use your server's process manager (for example, systemd or Supervisor) to start
-the bot on boot and restart it if it exits.
+the bot on boot and restart it if it exits. Configure it to use the same
+`.venv/bin/python` interpreter so it can find the installed dependencies.
 
 The Odds API region defaults to `eu`. User data and the odds cache are stored
 in `bot_user_data.pickle` and `odds_cache.json` in the working directory unless
