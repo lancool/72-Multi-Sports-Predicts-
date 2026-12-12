@@ -7,85 +7,96 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 import bot
-import webhook_app
 
 
 class BotBehaviorTests(unittest.TestCase):
-    def test_application_is_configured_without_a_polling_updater(self):
+    def test_application_is_configured_for_polling(self):
         with tempfile.TemporaryDirectory() as temp_dir, patch.object(
             bot,
             "TELEGRAM_TOKEN",
             "test-token",
         ), patch.object(
             bot,
+            "ODDS_API_KEY",
+            "test-odds-key",
+        ), patch.object(
+            bot,
             "BOT_PERSISTENCE_FILE",
             Path(temp_dir) / "user_data.pickle",
         ):
             application = bot.build_application()
-        self.assertIsNone(application.updater)
+        self.assertIsNotNone(application.updater)
 
-    def test_webhook_rejects_missing_or_incorrect_secret(self):
-        client = webhook_app.app.test_client()
-        with patch.object(webhook_app, "WEBHOOK_SECRET", "expected-secret"):
-            missing = client.post(
-                webhook_app.WEBHOOK_PATH,
-                json={"update_id": 1},
-            )
-            incorrect = client.post(
-                webhook_app.WEBHOOK_PATH,
-                json={"update_id": 1},
-                headers={"X-Telegram-Bot-Api-Secret-Token": "wrong-secret"},
-            )
-        self.assertEqual(missing.status_code, 403)
-        self.assertEqual(incorrect.status_code, 403)
+    def test_validate_credentials_checks_telegram_and_odds_api(self):
+        telegram_bot = Mock()
+        telegram_bot.initialize = AsyncMock()
+        telegram_bot.shutdown = AsyncMock()
+        with patch.object(bot, "TELEGRAM_TOKEN", "test-token"), patch.object(
+            bot,
+            "ODDS_API_KEY",
+            "test-odds-key",
+        ), patch("bot.Bot", return_value=telegram_bot) as bot_factory, patch(
+            "bot.odds_api_get",
+            return_value=[],
+        ) as odds_api_get:
+            bot.validate_credentials()
 
-    def test_webhook_initializes_processes_and_shuts_down_application(self):
+        bot_factory.assert_called_once_with(token="test-token")
+        telegram_bot.initialize.assert_awaited_once()
+        telegram_bot.shutdown.assert_awaited_once()
+        odds_api_get.assert_called_once_with("/sports")
+
+    def test_validate_credentials_rejects_missing_odds_key_before_network_calls(self):
+        with patch.object(bot, "TELEGRAM_TOKEN", "test-token"), patch.object(
+            bot,
+            "ODDS_API_KEY",
+            "",
+        ), patch("bot.Bot") as bot_factory:
+            with self.assertRaisesRegex(RuntimeError, "ODDS_API_KEY is missing"):
+                bot.validate_credentials()
+
+        bot_factory.assert_not_called()
+
+    def test_validate_credentials_reports_invalid_telegram_token(self):
+        telegram_bot = Mock()
+        telegram_bot.initialize = AsyncMock(side_effect=bot.InvalidToken("invalid"))
+        with patch.object(bot, "TELEGRAM_TOKEN", "test-token"), patch.object(
+            bot,
+            "ODDS_API_KEY",
+            "test-odds-key",
+        ), patch("bot.Bot", return_value=telegram_bot), patch(
+            "bot.odds_api_get"
+        ) as odds_api_get:
+            with self.assertRaisesRegex(RuntimeError, "rejected by Telegram"):
+                bot.validate_credentials()
+
+        odds_api_get.assert_not_called()
+
+    def test_validate_credentials_reports_invalid_odds_key(self):
+        telegram_bot = Mock()
+        telegram_bot.initialize = AsyncMock()
+        telegram_bot.shutdown = AsyncMock()
+        with patch.object(bot, "TELEGRAM_TOKEN", "test-token"), patch.object(
+            bot,
+            "ODDS_API_KEY",
+            "test-odds-key",
+        ), patch("bot.Bot", return_value=telegram_bot), patch(
+            "bot.odds_api_get",
+            side_effect=bot.SportsDataError("The Odds API request failed (HTTP 401)."),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Could not verify ODDS_API_KEY"):
+                bot.validate_credentials()
+
+    def test_main_validates_credentials_before_starting_polling(self):
         application = Mock()
-        application.bot = Mock()
-        application.initialize = AsyncMock()
-        application.process_update = AsyncMock()
-        application.shutdown = AsyncMock()
-        with patch(
-            "webhook_app.bot.build_application",
+        with patch("bot.validate_credentials") as validate, patch(
+            "bot.build_application",
             return_value=application,
         ):
-            asyncio.run(
-                webhook_app.process_update_payload({"update_id": 42})
-            )
-        application.initialize.assert_awaited_once()
-        self.assertEqual(
-            application.process_update.call_args.args[0].update_id,
-            42,
-        )
-        application.shutdown.assert_awaited_once()
+            bot.main()
 
-    def test_webhook_processes_valid_update_and_health_check(self):
-        client = webhook_app.app.test_client()
-        with tempfile.TemporaryDirectory() as temp_dir, patch.object(
-            webhook_app,
-            "WEBHOOK_SECRET",
-            "expected-secret",
-        ), patch.object(
-            webhook_app,
-            "PERSISTENCE_LOCK_FILE",
-            Path(temp_dir) / "webhook.lock",
-        ), patch.object(
-            webhook_app,
-            "process_update_payload",
-            new_callable=AsyncMock,
-        ) as process_update:
-            response = client.post(
-                webhook_app.WEBHOOK_PATH,
-                json={"update_id": 1},
-                headers={
-                    "X-Telegram-Bot-Api-Secret-Token": "expected-secret",
-                },
-            )
-            health = client.get("/health")
-        self.assertEqual(response.status_code, 200)
-        process_update.assert_awaited_once_with({"update_id": 1})
-        self.assertEqual(health.status_code, 200)
-        self.assertEqual(health.json, {"status": "ok"})
+        validate.assert_called_once_with()
+        application.run_polling.assert_called_once_with()
 
     def test_manual_prediction_uses_selected_timezone(self):
         message = Mock()
