@@ -260,11 +260,29 @@ class BotBehaviorTests(unittest.TestCase):
         with patch("bot.event_odds", return_value=odds):
             report = bot.analyze_event(event, "football")
 
+        self.assertIn(
+            "Most likely outcome by available odds: Arsenal (50.0%). ✅, "
+            "Double chance: 1X (Home or Draw) (75.0%) ✅",
+            report,
+        )
         self.assertIn("1X (Home or Draw): 75.0%", report)
         self.assertIn("12 (Home or Away): 75.0%", report)
         self.assertIn("X2 (Draw or Away): 50.0%", report)
-        self.assertIn("Over 0.5 goals: 66.7% | Under 0.5 goals: 33.3%", report)
-        self.assertIn("Over 1.5 goals: 47.4% | Under 1.5 goals: 52.6%", report)
+        self.assertIn("Over 0.5 goals (1+): 66.7% | Under 0.5 goals: 33.3%", report)
+        self.assertIn("Over 1.5 goals (2+): 47.4% | Under 1.5 goals: 52.6%", report)
+        self.assertIn("Bet responsibly, No outcome is guaranteed.", report)
+        self.assertLess(
+            report.index("Odds-Implied Probabilities"),
+            report.index("- Arsenal:"),
+        )
+        self.assertLess(
+            report.index("Most likely outcome by available odds"),
+            report.index("Goal totals"),
+        )
+        self.assertLess(
+            report.index("Bookmakers:"),
+            report.index("Bet responsibly"),
+        )
 
     def test_report_marks_double_chance_unavailable_without_draw_odds(self):
         event = {
