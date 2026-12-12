@@ -181,6 +181,115 @@ class BotBehaviorTests(unittest.TestCase):
         self.assertAlmostEqual(probabilities["draw"], 0.25)
         self.assertAlmostEqual(probabilities["away"], 0.25)
 
+    def test_goal_total_odds_are_normalized_by_line_and_bookmaker(self):
+        odds = {
+            "bookmakers": [
+                {
+                    "markets": [{
+                        "key": "totals",
+                        "outcomes": [
+                            {"name": "Over", "point": 0.5, "price": 1.5},
+                            {"name": "Under", "point": 0.5, "price": 3.0},
+                            {"name": "Over", "point": 1.5, "price": 2.0},
+                            {"name": "Under", "point": 1.5, "price": 1.8},
+                        ],
+                    }]
+                }
+            ]
+        }
+
+        probabilities = bot.goal_total_probabilities(odds)
+
+        self.assertAlmostEqual(probabilities[0.5]["over"], 2 / 3)
+        self.assertAlmostEqual(probabilities[0.5]["under"], 1 / 3)
+        self.assertAlmostEqual(probabilities[1.5]["over"], 0.5 / (0.5 + 1 / 1.8))
+        self.assertAlmostEqual(probabilities[1.5]["under"], (1 / 1.8) / (0.5 + 1 / 1.8))
+
+    def test_soccer_event_requests_h2h_and_totals_markets(self):
+        with patch("bot.cache_get", return_value=None), patch(
+            "bot.odds_api_get",
+            return_value={"bookmakers": []},
+        ) as request, patch("bot.cache_set"):
+            bot.event_odds("soccer_epl", "event-123")
+
+        self.assertEqual(request.call_args.args[1]["markets"], "h2h,totals")
+
+    def test_non_soccer_event_requests_only_h2h_market(self):
+        with patch("bot.cache_get", return_value=None), patch(
+            "bot.odds_api_get",
+            return_value={"bookmakers": []},
+        ) as request, patch("bot.cache_set"):
+            bot.event_odds("basketball_nba", "event-123")
+
+        self.assertEqual(request.call_args.args[1]["markets"], "h2h")
+
+    def test_report_includes_double_chance_and_available_goal_totals(self):
+        event = {
+            "id": "event-123",
+            "sport_key": "soccer_epl",
+            "sport_title": "English Premier League",
+            "commence_time": "2026-12-11T19:00:00Z",
+            "home_team": "Arsenal",
+            "away_team": "Chelsea",
+        }
+        odds = {
+            "bookmakers": [
+                {
+                    "markets": [
+                        {
+                            "key": "h2h",
+                            "outcomes": [
+                                {"name": "Arsenal", "price": 2.0},
+                                {"name": "Draw", "price": 4.0},
+                                {"name": "Chelsea", "price": 4.0},
+                            ],
+                        },
+                        {
+                            "key": "totals",
+                            "outcomes": [
+                                {"name": "Over", "point": 0.5, "price": 1.5},
+                                {"name": "Under", "point": 0.5, "price": 3.0},
+                                {"name": "Over", "point": 1.5, "price": 2.0},
+                                {"name": "Under", "point": 1.5, "price": 1.8},
+                            ],
+                        },
+                    ]
+                }
+            ]
+        }
+        with patch("bot.event_odds", return_value=odds):
+            report = bot.analyze_event(event, "football")
+
+        self.assertIn("1X (Home or Draw): 75.0%", report)
+        self.assertIn("12 (Home or Away): 75.0%", report)
+        self.assertIn("X2 (Draw or Away): 50.0%", report)
+        self.assertIn("Over 0.5 goals: 66.7% | Under 0.5 goals: 33.3%", report)
+        self.assertIn("Over 1.5 goals: 47.4% | Under 1.5 goals: 52.6%", report)
+
+    def test_report_marks_double_chance_unavailable_without_draw_odds(self):
+        event = {
+            "id": "event-123",
+            "sport_key": "soccer_epl",
+            "commence_time": "2026-12-11T19:00:00Z",
+            "home_team": "Arsenal",
+            "away_team": "Chelsea",
+        }
+        odds = {
+            "bookmakers": [{
+                "markets": [{
+                    "key": "h2h",
+                    "outcomes": [
+                        {"name": "Arsenal", "price": 2.0},
+                        {"name": "Chelsea", "price": 2.0},
+                    ],
+                }]
+            }]
+        }
+        with patch("bot.event_odds", return_value=odds):
+            report = bot.analyze_event(event, "football")
+
+        self.assertIn("Double-chance probabilities unavailable", report)
+
     def test_api_requests_use_odds_key_query_parameter(self):
         response = Mock()
         response.ok = True
@@ -221,7 +330,7 @@ class BotBehaviorTests(unittest.TestCase):
         with patch("bot.event_odds", return_value={"bookmakers": []}):
             report = bot.analyze_event(event, "football")
         self.assertIn("Head-to-head odds are unavailable", report)
-        self.assertIn("No probability or pick", report)
+        self.assertIn("No match outcome pick", report)
 
     def test_events_and_odds_are_cached_in_json_across_cache_reload(self):
         event = {
@@ -252,7 +361,10 @@ class BotBehaviorTests(unittest.TestCase):
                     with cache_path.open(encoding="utf-8") as cache_file:
                         persisted = json.load(cache_file)
                     self.assertIn("soccer_epl", persisted["events"])
-                    self.assertIn("soccer_epl:event-123:us:h2h", persisted["odds"])
+                    self.assertIn(
+                        "soccer_epl:event-123:us:h2h,totals",
+                        persisted["odds"],
+                    )
         finally:
             bot._cache_data = previous_cache
 
