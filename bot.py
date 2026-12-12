@@ -46,11 +46,11 @@ SPORT_PREFIXES = {
     "hockey": ("icehockey_",),
 }
 SPORTS_META = {
-    "football": ("Football", "Arsenal vs Chelsea"),
-    "basketball": ("Basketball", "Lakers vs Celtics"),
+    "football": ("Football", "Manchester City vs Chelsea"),
+    "basketball": ("Basketball", "Los Angeles Lakers vs Boston Celtics"),
     "volleyball": ("Volleyball", "Perugia vs Civitanova"),
     "rugby": ("Rugby", "Leinster vs Toulouse"),
-    "hockey": ("Hockey", "Maple Leafs vs Bruins"),
+    "hockey": ("Hockey", "Toronto Maple Leafs vs Boston Bruins"),
 }
 TIMEZONE_CHOICES = (
     ("UTC", "UTC"),
@@ -69,6 +69,7 @@ EVENT_CACHE_SECONDS = 15 * 60
 ODDS_CACHE_SECONDS = 30 * 60
 ODDS_API_MAX_RETRIES = 2
 REPORT_SEPARATOR = "——————————————————————————"
+GOAL_TOTAL_POINTS = (0.5, 1.5, 2.5, 3.5)
 
 WELCOME_TEXT = (
     "Welcome to Multi-Sport Match Predictor\n"
@@ -76,7 +77,7 @@ WELCOME_TEXT = (
     "Default Sport: Football\n\n"
     "What to do:\n"
     "1. Pick a sport below (Football, Basketball, Volleyball, Rugby, or Hockey).\n"
-    "2. Browse today's or upcoming fixtures, or use /predict Team A vs Team B.\n\n"
+    "2. Browse fixtures, or use /predict with full team names as listed.\n\n"
     "Select a sport below to get started:"
 )
 ABOUT_TEXT = (
@@ -93,14 +94,14 @@ COMMANDS_TEXT = (
     "Available Commands\n"
     "--------------------\n"
     "/start - Open the welcome screen and sport menu\n"
-    "/predict Team A vs Team B - Find and analyze a matchup in the selected sport\n"
+    "/predict Full Team Name vs Full Team Name - Analyze an upcoming matchup\n"
     "/changetimezone - Choose your fixture display timezone\n"
     "/about - View bot description\n"
     "/commands - Show this command list\n\n"
     "Examples:\n"
-    "- /predict Arsenal vs Chelsea\n"
-    "- /predict Lakers vs Celtics\n"
-    "- /predict Maple Leafs vs Bruins\n"
+    "- /predict Manchester City vs Chelsea (use full names as shown in fixtures)\n"
+    "- /predict Los Angeles Lakers vs Boston Celtics\n"
+    "- /predict Toronto Maple Leafs vs Boston Bruins\n"
     "- /changetimezone"
 )
 
@@ -495,6 +496,8 @@ def goal_total_probabilities(odds_data: dict) -> dict[float, dict[str, float]]:
                     price = float(outcome.get("price", 0))
                 except (TypeError, ValueError):
                     continue
+                if point not in GOAL_TOTAL_POINTS:
+                    continue
                 side = str(outcome.get("name", "")).strip().lower()
                 if price <= 1 or side not in {"over", "under"}:
                     continue
@@ -594,11 +597,18 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
         lines.append("Goal totals (odds-implied, average across available bookmakers):")
         if goal_totals:
             for point, sides in goal_totals.items():
-                goal_count = int(point + 1)
+                over_count = int(point + 0.5)
+                under_count = over_count - 1
+                under_label = (
+                    str(under_count)
+                    if under_count == 0
+                    else f"0-{under_count}"
+                )
                 lines.append(
-                    f"- Over {point:g} goals ({goal_count}+): "
+                    f"- Over {point:g} goals ({over_count}+): "
                     f"{sides['over'] * 100:.1f}%"
-                    f" | Under {point:g} goals: {sides['under'] * 100:.1f}%"
+                    f" | Under {point:g} goals ({under_label}): "
+                    f"{sides['under'] * 100:.1f}%"
                 )
         else:
             lines.append("- Goal-total odds are unavailable for this match/region.")
@@ -774,7 +784,8 @@ async def predict_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if " vs " not in text.lower():
         await update.message.reply_text(
             f"Current sport: {SPORTS_META[sport][0]}\n"
-            "Use: /predict Team A vs Team B",
+            "Use full team names as shown in the fixture list:\n"
+            "/predict Manchester City vs Chelsea",
             reply_markup=sport_action_keyboard(sport),
         )
         return
@@ -946,7 +957,8 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ])
             await query.edit_message_text(
                 f"Predict {label} Matchup\n\n"
-                f"Type {example} or send:\n/predict {example}",
+                f"Use the full team names shown in the fixture list.\n"
+                f"Example: /predict {example}",
                 reply_markup=markup,
             )
         else:

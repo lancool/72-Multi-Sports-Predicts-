@@ -144,6 +144,17 @@ class BotBehaviorTests(unittest.TestCase):
         self.assertNotIn("My Pairs", serialized)
         self.assertNotIn("Change Timezone", serialized)
 
+    def test_predict_help_uses_full_fixture_team_names(self):
+        self.assertIn("full names as shown in fixtures", bot.COMMANDS_TEXT)
+        self.assertIn(
+            "/predict Manchester City vs Chelsea",
+            bot.COMMANDS_TEXT,
+        )
+        self.assertEqual(
+            bot.SPORTS_META["football"][1],
+            "Manchester City vs Chelsea",
+        )
+
     def test_sports_are_mapped_to_odds_api_sport_key_families(self):
         data = [
             {"key": "soccer_epl", "active": True},
@@ -192,6 +203,14 @@ class BotBehaviorTests(unittest.TestCase):
                             {"name": "Under", "point": 0.5, "price": 3.0},
                             {"name": "Over", "point": 1.5, "price": 2.0},
                             {"name": "Under", "point": 1.5, "price": 1.8},
+                            {"name": "Over", "point": 2.5, "price": 2.1},
+                            {"name": "Under", "point": 2.5, "price": 1.7},
+                            {"name": "Over", "point": 3.5, "price": 3.0},
+                            {"name": "Under", "point": 3.5, "price": 1.4},
+                            {"name": "Over", "point": 3.25, "price": 1.9},
+                            {"name": "Under", "point": 3.25, "price": 1.9},
+                            {"name": "Over", "point": 3.75, "price": 2.1},
+                            {"name": "Under", "point": 3.75, "price": 1.7},
                         ],
                     }]
                 }
@@ -204,6 +223,9 @@ class BotBehaviorTests(unittest.TestCase):
         self.assertAlmostEqual(probabilities[0.5]["under"], 1 / 3)
         self.assertAlmostEqual(probabilities[1.5]["over"], 0.5 / (0.5 + 1 / 1.8))
         self.assertAlmostEqual(probabilities[1.5]["under"], (1 / 1.8) / (0.5 + 1 / 1.8))
+        self.assertEqual(list(probabilities), [0.5, 1.5, 2.5, 3.5])
+        self.assertNotIn(3.25, probabilities)
+        self.assertNotIn(3.75, probabilities)
 
     def test_soccer_event_requests_h2h_and_totals_markets(self):
         with patch("bot.cache_get", return_value=None), patch(
@@ -251,6 +273,12 @@ class BotBehaviorTests(unittest.TestCase):
                                 {"name": "Under", "point": 0.5, "price": 3.0},
                                 {"name": "Over", "point": 1.5, "price": 2.0},
                                 {"name": "Under", "point": 1.5, "price": 1.8},
+                                {"name": "Over", "point": 2.5, "price": 2.1},
+                                {"name": "Under", "point": 2.5, "price": 1.7},
+                                {"name": "Over", "point": 3.5, "price": 3.0},
+                                {"name": "Under", "point": 3.5, "price": 1.4},
+                                {"name": "Over", "point": 3.25, "price": 1.9},
+                                {"name": "Under", "point": 3.25, "price": 1.9},
                             ],
                         },
                     ]
@@ -268,8 +296,17 @@ class BotBehaviorTests(unittest.TestCase):
         self.assertIn("1X (Home or Draw): 75.0%", report)
         self.assertIn("12 (Home or Away): 75.0%", report)
         self.assertIn("X2 (Draw or Away): 50.0%", report)
-        self.assertIn("Over 0.5 goals (1+): 66.7% | Under 0.5 goals: 33.3%", report)
-        self.assertIn("Over 1.5 goals (2+): 47.4% | Under 1.5 goals: 52.6%", report)
+        self.assertIn(
+            "Over 0.5 goals (1+): 66.7% | Under 0.5 goals (0): 33.3%",
+            report,
+        )
+        self.assertIn(
+            "Over 1.5 goals (2+): 47.4% | Under 1.5 goals (0-1): 52.6%",
+            report,
+        )
+        self.assertIn("Over 2.5 goals (3+):", report)
+        self.assertIn("Over 3.5 goals (4+):", report)
+        self.assertNotIn("3.25", report)
         self.assertIn("Bet responsibly, No outcome is guaranteed.", report)
         self.assertLess(
             report.index("Odds-Implied Probabilities"),
