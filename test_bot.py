@@ -481,6 +481,32 @@ class BotBehaviorTests(unittest.TestCase):
             )
         self.assertEqual(result, events)
 
+    def test_fixture_reports_and_buttons_show_the_sport_icon(self):
+        events = {
+            "football": ("soccer_test", "⚽"),
+            "basketball": ("basketball_test", "🏀"),
+            "rugby": ("rugbyunion_test", "🏉"),
+            "volleyball": ("volleyball_test", "🏐"),
+            "hockey": ("icehockey_test", "🏑"),
+        }
+        for sport, (sport_key, icon) in events.items():
+            with self.subTest(sport=sport):
+                event = {
+                    "id": "event-123",
+                    "sport_key": sport_key,
+                    "sport_title": "Test League",
+                    "commence_time": "2026-12-11T19:00:00Z",
+                    "home_team": "Home Team",
+                    "away_team": "Away Team",
+                }
+                with patch("bot.event_odds", return_value={"bookmakers": []}):
+                    report = bot.analyze_event(event, sport)
+                button_label = bot.event_button_label(event, sport)
+
+                self.assertTrue(report.startswith(f"{icon} Home Team vs Away Team\n"))
+                self.assertIn(f"] {icon} Home Team vs Away Team", button_label)
+                self.assertLessEqual(len(button_label), 58)
+
     def test_kickoff_and_fixture_label_use_selected_timezone(self):
         event = {
             "id": "event-123",
@@ -493,9 +519,11 @@ class BotBehaviorTests(unittest.TestCase):
         with patch("bot.event_odds", return_value={"bookmakers": []}):
             report = bot.analyze_event(event, "football", "Europe/Amsterdam")
         self.assertIn("20:00 CET (Europe/Amsterdam)", report)
-        self.assertTrue(
-            bot.event_button_label(event, "Europe/Amsterdam").startswith("[12-11 20:00]")
-        )
+        self.assertTrue(bot.event_button_label(
+            event,
+            "football",
+            "Europe/Amsterdam",
+        ).startswith("[12-11 20:00]"))
 
     def test_timezone_selection_and_reset_preserve_user_preference(self):
         self.assertTrue(bot.valid_timezone_name("Europe/Amsterdam"))

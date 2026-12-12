@@ -52,6 +52,13 @@ SPORTS_META = {
     "rugby": ("Rugby", "Leinster vs Toulouse"),
     "hockey": ("Hockey", "Toronto Maple Leafs vs Boston Bruins"),
 }
+SPORT_ICONS = {
+    "football": "⚽",
+    "basketball": "🏀",
+    "rugby": "🏉",
+    "volleyball": "🏐",
+    "hockey": "🏑",
+}
 TIMEZONE_CHOICES = (
     ("UTC", "UTC"),
     ("Europe/London", "London"),
@@ -536,7 +543,7 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     tz_label = commence.tzname() or timezone_name
     title = event.get("sport_title") or SPORTS_META[sport][0]
     lines = [
-        f"{home} vs {away}",
+        f"{SPORT_ICONS[sport]} {home} vs {away}",
         f"{title} | {commence.strftime('%Y-%m-%d %H:%M')} {tz_label} ({timezone_name})",
         REPORT_SEPARATOR,
     ]
@@ -632,12 +639,13 @@ def find_event_for_match(sport: str, team1: str, team2: str):
 
 def event_button_label(
     event: dict,
+    sport: str,
     timezone_name: str = "UTC",
 ) -> str:
     local_time = parse_event_time(event["commence_time"]).astimezone(
         get_timezone(timezone_name)
     )
-    prefix = f"[{local_time.strftime('%m-%d %H:%M')}] "
+    prefix = f"[{local_time.strftime('%m-%d %H:%M')}] {SPORT_ICONS[sport]} "
     teams = f"{event['home_team']} vs {event['away_team']}"
     available = max(1, 58 - len(prefix))
     if len(teams) > available:
@@ -885,7 +893,7 @@ async def show_events(
         event_map[event["id"]] = event
         keyboard.append([
             InlineKeyboardButton(
-                event_button_label(event, timezone_name),
+                event_button_label(event, sport, timezone_name),
                 callback_data=f"fix:{sport}:{event['id']}",
             )
         ])
