@@ -1013,6 +1013,7 @@ def main() -> None:
     except RuntimeError as exc:
         raise SystemExit(str(exc)) from exc
 
+    asyncio.set_event_loop(asyncio.new_event_loop())
     build_application().run_polling()
 
 
