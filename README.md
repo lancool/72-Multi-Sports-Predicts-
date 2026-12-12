@@ -41,9 +41,14 @@ you configure different paths with environment variables.
 ## Bot features
 
 - Browse today's and upcoming fixtures in supported sports.
-- Request a matchup prediction with `/predict Team A vs Team B`.
+- Request a matchup prediction with `/predict Full Team Name vs Full Team Name`.
+  Use the full team names as displayed in the fixture list, for example
+  `/predict Manchester City vs Chelsea`; abbreviated names such as `Man City`
+  may not match.
 - Football reports include odds-implied double chances (1X, 12, X2) and available
-  over/under goal totals (such as 0.5, 1.5, and 2.5).
+  over/under goal totals at 0.5, 1.5, 2.5, and 3.5 only. These correspond to
+  over 1+, 2+, 3+, and 4+ goals; under 0.5 means 0 goals, under 1.5 means 0-1,
+  under 2.5 means 0-2, and under 3.5 means 0-3 goals.
 - Set a preferred display timezone with `/changetimezone`.
 - Use `/about` and `/commands` for in-bot information.
 
