@@ -572,8 +572,9 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     tz_label = commence.tzname() or timezone_name
     title = event.get("sport_title") or SPORTS_META[sport][0]
     lines = [
-        f"{home} vs {away}",
-        f"{title} | {commence.strftime('%Y-%m-%d %H:%M')} {tz_label} ({timezone_name})",
+        f"🏟️ {home} vs {away} ⚽",
+        f"⚔️ {title} | {commence.strftime('%Y-%m-%d %H:%M')} "
+        f"{tz_label} ({timezone_name})",
         REPORT_SEPARATOR,
     ]
     if not probabilities:
@@ -585,9 +586,17 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     else:
         lines.append("Odds-Implied Probabilities (average across available bookmakers):")
         lines.append(REPORT_SEPARATOR)
+        outcome_icons = {
+            "home": "🏡",
+            "draw": "🤝",
+            "away": "🛫",
+        }
         for outcome, label in (("home", home), ("draw", "Draw"), ("away", away)):
             if outcome in probabilities:
-                lines.append(f"- {label}: {probabilities[outcome] * 100:.1f}%")
+                lines.append(
+                    f"{outcome_icons[outcome]} {label}: "
+                    f"{probabilities[outcome] * 100:.1f}%"
+                )
         if "draw" in probabilities:
             double_chances = [
                 ("1X", "Home or Draw", probabilities["home"] + probabilities["draw"]),
@@ -610,13 +619,23 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
         if sport == "football" and "draw" in probabilities:
             lines.append(REPORT_SEPARATOR)
             lines.append("- Double chance (odds-implied):")
+            double_chance_icons = {
+                "1X": "1️⃣❎",
+                "12": "↔️",
+                "X2": "❎2️⃣",
+            }
             for code, label, probability in double_chances:
-                lines.append(f"  - {code} ({label}): {probability * 100:.1f}%")
+                lines.append(
+                    f"  {double_chance_icons[code]} {code} ({label}): "
+                    f"{probability * 100:.1f}%"
+                )
             lines.append(REPORT_SEPARATOR)
             double_code, double_label, double_probability = best_double_chance
             lines.append(
                 f"Most likely outcome by available odds: {best_name} "
-                f"({probabilities[best_outcome] * 100:.1f}%). ✅, "
+                f"({probabilities[best_outcome] * 100:.1f}%). ✅"
+            )
+            lines.append(
                 f"Double chance: {double_code} ({double_label}) "
                 f"({double_probability * 100:.1f}%) ✅"
             )
@@ -643,11 +662,11 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
                 "goal-total odds are required."
             )
         lines.append(REPORT_SEPARATOR)
-        lines.append("Goal totals (odds-implied, average across available bookmakers):")
+        lines.append("🥅 Goal totals (odds-implied, average across available bookmakers):")
         if goal_totals:
             for point, sides in goal_totals.items():
                 lines.append(
-                    f"- {goal_total_label(point, 'over')}: "
+                    f"🥅 {goal_total_label(point, 'over')}: "
                     f"{sides['over'] * 100:.1f}%"
                     f" | {goal_total_label(point, 'under')}: "
                     f"{sides['under'] * 100:.1f}%"
@@ -658,7 +677,11 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     lines.append(REPORT_SEPARATOR)
     bookmakers = len(odds_data.get("bookmakers", []))
     lines.append(f"Bookmakers: {bookmakers} | Region(s): {ODDS_API_REGIONS}")
-    lines.extend([REPORT_SEPARATOR, "Bet responsibly, No outcome is guaranteed."])
+    lines.extend([
+        REPORT_SEPARATOR,
+        "🔞 Bet responsibly.",
+        "⚠️ No outcome is guaranteed.",
+    ])
     return "\n".join(lines)
 
 

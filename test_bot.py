@@ -331,15 +331,29 @@ class BotBehaviorTests(unittest.TestCase):
             report = bot.analyze_event(event, "football")
 
         self.assertIn(
-            "Most likely outcome by available odds: Arsenal (50.0%). ✅, "
+            "🏟️ Arsenal vs Chelsea ⚽",
+            report,
+        )
+        self.assertIn("⚔️ English Premier League |", report)
+        self.assertIn("🏡 Arsenal: 50.0%", report)
+        self.assertIn("🤝 Draw: 25.0%", report)
+        self.assertIn("🛫 Chelsea: 25.0%", report)
+        self.assertIn(
+            "1️⃣❎ 1X (Home or Draw): 75.0%",
+            report,
+        )
+        self.assertIn(
+            "Most likely outcome by available odds: Arsenal (50.0%). ✅",
+            report,
+        )
+        self.assertIn(
             "Double chance: 1X (Home or Draw) (75.0%) ✅",
             report,
         )
-        self.assertIn("1X (Home or Draw): 75.0%", report)
-        self.assertIn("12 (Home or Away): 75.0%", report)
-        self.assertIn("X2 (Draw or Away): 50.0%", report)
+        self.assertIn("↔️ 12 (Home or Away): 75.0%", report)
+        self.assertIn("❎2️⃣ X2 (Draw or Away): 50.0%", report)
         self.assertIn(
-            "Over 0.5 goals (1+): 66.7% | Under 0.5 goals (0): 33.3%",
+            "🥅 Over 0.5 goals (1+): 66.7% | Under 0.5 goals (0): 33.3%",
             report,
         )
         self.assertIn(
@@ -354,10 +368,11 @@ class BotBehaviorTests(unittest.TestCase):
             "Under 3.5 goals (0-3) (68.2%)",
             report,
         )
-        self.assertIn("Bet responsibly, No outcome is guaranteed.", report)
+        self.assertIn("🔞 Bet responsibly.", report)
+        self.assertIn("⚠️ No outcome is guaranteed.", report)
         self.assertLess(
             report.index("Odds-Implied Probabilities"),
-            report.index("- Arsenal:"),
+            report.index("🏡 Arsenal:"),
         )
         self.assertLess(
             report.index("Most likely outcome by available odds"),
