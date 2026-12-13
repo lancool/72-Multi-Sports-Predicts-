@@ -227,6 +227,48 @@ class BotBehaviorTests(unittest.TestCase):
         self.assertNotIn(3.25, probabilities)
         self.assertNotIn(3.75, probabilities)
 
+    def test_suggested_pick_excludes_over_3_5_and_uses_one_best_eligible_goal(self):
+        double_chance = ("X2", "Draw or Away", 0.926)
+        goal_totals = {
+            0.5: {"over": 0.81, "under": 0.19},
+            1.5: {"over": 0.74, "under": 0.26},
+            3.5: {"over": 0.95, "under": 0.05},
+        }
+
+        result = bot.suggested_pick(double_chance, goal_totals)
+
+        self.assertEqual(
+            result,
+            "💯 Suggested Pick: X2 (Draw or Away) (92.6%) + "
+            "Over 0.5 goals (1+) (81.0%)",
+        )
+        self.assertNotIn("Over 3.5", result)
+
+    def test_suggested_pick_allows_under_3_5_if_it_is_the_best_eligible_goal(self):
+        result = bot.suggested_pick(
+            ("1X", "Home or Draw", 0.72),
+            {
+                0.5: {"over": 0.75, "under": 0.25},
+                3.5: {"over": 0.90, "under": 0.80},
+            },
+        )
+
+        self.assertEqual(
+            result,
+            "💯 Suggested Pick: 1X (Home or Draw) (72.0%) + "
+            "Under 3.5 goals (0-3) (80.0%)",
+        )
+
+    def test_suggested_pick_requires_double_chance_and_goal_total(self):
+        self.assertIsNone(bot.suggested_pick(None, {0.5: {"over": 0.8}}))
+        self.assertIsNone(bot.suggested_pick(("X2", "Draw or Away", 0.9), {}))
+        self.assertIsNone(
+            bot.suggested_pick(
+                ("X2", "Draw or Away", 0.9),
+                {3.5: {"over": 0.9}},
+            )
+        )
+
     def test_soccer_event_requests_h2h_and_totals_markets(self):
         with patch("bot.cache_get", return_value=None), patch(
             "bot.odds_api_get",
@@ -307,6 +349,11 @@ class BotBehaviorTests(unittest.TestCase):
         self.assertIn("Over 2.5 goals (3+):", report)
         self.assertIn("Over 3.5 goals (4+):", report)
         self.assertNotIn("3.25", report)
+        self.assertIn(
+            "💯 Suggested Pick: 1X (Home or Draw) (75.0%) + "
+            "Under 3.5 goals (0-3) (68.2%)",
+            report,
+        )
         self.assertIn("Bet responsibly, No outcome is guaranteed.", report)
         self.assertLess(
             report.index("Odds-Implied Probabilities"),
@@ -314,6 +361,10 @@ class BotBehaviorTests(unittest.TestCase):
         )
         self.assertLess(
             report.index("Most likely outcome by available odds"),
+            report.index("💯 Suggested Pick"),
+        )
+        self.assertLess(
+            report.index("💯 Suggested Pick"),
             report.index("Goal totals"),
         )
         self.assertLess(
@@ -344,6 +395,7 @@ class BotBehaviorTests(unittest.TestCase):
             report = bot.analyze_event(event, "football")
 
         self.assertIn("Double-chance probabilities unavailable", report)
+        self.assertIn("Suggested Pick unavailable", report)
 
     def test_api_requests_use_odds_key_query_parameter(self):
         response = Mock()

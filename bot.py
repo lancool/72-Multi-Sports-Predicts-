@@ -85,6 +85,8 @@ ABOUT_TEXT = (
     "--------------------\n"
     "Uses The Odds API for scheduled events and available head-to-head odds across supported leagues. "
     "Football reports also include odds-implied double-chance probabilities and available goal totals. "
+    "Suggested picks pair the best-probability double chance with the best eligible goal-total option; "
+    "Over 3.5 is excluded, while Under 3.5 remains eligible. "
     "Competition and market availability depends on the provider's current coverage and your account.\n\n"
     "Fixture dates and kickoff times use your saved timezone. Set it on first use or change it with "
     "/changetimezone. The bookmaker region setting is separate.\n\n"
@@ -522,6 +524,40 @@ def goal_total_probabilities(odds_data: dict) -> dict[float, dict[str, float]]:
     }
 
 
+def goal_total_label(point: float, side: str) -> str:
+    boundary = int(point + 0.5)
+    if side == "over":
+        range_label = f"{boundary}+"
+    else:
+        range_label = str(boundary - 1) if boundary == 1 else f"0-{boundary - 1}"
+    return f"{side.title()} {point:g} goals ({range_label})"
+
+
+def suggested_pick(
+    double_chance: tuple[str, str, float] | None,
+    goal_totals: dict[float, dict[str, float]],
+) -> str | None:
+    if double_chance is None:
+        return None
+
+    eligible_goals = [
+        (goal_total_label(point, side), probability)
+        for point, sides in goal_totals.items()
+        for side, probability in sides.items()
+        if side in {"over", "under"}
+        and not (point == 3.5 and side == "over")
+    ]
+    if not eligible_goals:
+        return None
+
+    goal_label, goal_probability = max(eligible_goals, key=lambda pick: pick[1])
+    code, label, probability = double_chance
+    return (
+        f"💯 Suggested Pick: {code} ({label}) ({probability * 100:.1f}%) + "
+        f"{goal_label} ({goal_probability * 100:.1f}%)"
+    )
+
+
 def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     odds_data = event_odds(
         event["sport_key"],
@@ -594,20 +630,26 @@ def analyze_event(event: dict, sport: str, timezone_name: str = "UTC") -> str:
     if sport == "football":
         lines.append(REPORT_SEPARATOR)
         goal_totals = goal_total_probabilities(odds_data)
+        pick = suggested_pick(best_double_chance, goal_totals)
+        if pick:
+            lines.append(pick)
+            lines.append(
+                "Percentages are individual markets, not a calculated "
+                "combined-pick probability."
+            )
+        else:
+            lines.append(
+                "Suggested Pick unavailable: double-chance and eligible "
+                "goal-total odds are required."
+            )
+        lines.append(REPORT_SEPARATOR)
         lines.append("Goal totals (odds-implied, average across available bookmakers):")
         if goal_totals:
             for point, sides in goal_totals.items():
-                over_count = int(point + 0.5)
-                under_count = over_count - 1
-                under_label = (
-                    str(under_count)
-                    if under_count == 0
-                    else f"0-{under_count}"
-                )
                 lines.append(
-                    f"- Over {point:g} goals ({over_count}+): "
+                    f"- {goal_total_label(point, 'over')}: "
                     f"{sides['over'] * 100:.1f}%"
-                    f" | Under {point:g} goals ({under_label}): "
+                    f" | {goal_total_label(point, 'under')}: "
                     f"{sides['under'] * 100:.1f}%"
                 )
         else:
